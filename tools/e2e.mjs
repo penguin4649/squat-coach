@@ -1,12 +1,12 @@
 // Plays a video into the page as if it were the phone's camera, with the real model. Fails when the count is not the expected one,
 // a good rep is flagged, the page throws, or anything contacts another site.
-// Needs playwright: node tools/e2e.mjs camera.mjpeg screenshots-dir expectedGoodReps [stopAfterSec]
+// Needs playwright: node tools/e2e.mjs camera.mjpeg screenshots-dir expectedGoodReps [stopAfterSec] [heavy]
 import {createServer} from 'node:http';
 import {readFile, mkdir} from 'node:fs/promises';
 import {createRequire} from 'node:module';
 import {join, normalize} from 'node:path';
 
-const [video, shots, expected, stopAfter = '60'] = process.argv.slice(2);
+const [video, shots, expected, stopAfter = '60', model = 'full'] = process.argv.slice(2);
 const root = new URL('..', import.meta.url).pathname;
 const types = {html: 'text/html', css: 'text/css', js: 'text/javascript', mjs: 'text/javascript', wasm: 'application/wasm'};
 const server = createServer(async (req, res) => {
@@ -30,6 +30,7 @@ await page.addInitScript(() => {
 });
 await page.goto(`http://127.0.0.1:${server.address().port}/`);
 await page.screenshot({path: join(shots, '1-start.png'), fullPage: true});
+await page.selectOption('#model', model);
 const text = id => page.textContent(id);
 async function doSet(name) {
   await page.click('#start');

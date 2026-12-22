@@ -1,6 +1,7 @@
 // Angle check: find the lowest picture of each rep in a video, then compare the knee angle a person taps with the program's.
 // No video and no page here. Points are picture pixels unless noted.
 import {measure, nearSide, checkSetup, makeStance, createCounter, standingAt, REP_THIGH, HOLD} from './squat.js';
+import {modelText} from './records.js';
 
 export const PASS_DEG = 10; // PLAN.md section 7, phase 2
 export const MIN_REPS = 5, MAX_REPS = 10;
@@ -96,6 +97,6 @@ export const verdictText = ({verdict, rows}) => ({
   'too-few': `只有 ${rows.length} 下，太少，還不能下結論。至少要 ${MIN_REPS} 下`,
 })[verdict];
 
-export const report = ({at, sec, summary}) => ['深蹲教練 角度比對 v1', `時間：${at}，影片 ${Math.round(sec)} 秒，${summary.rows.length} 下`,
+export const report = ({at, sec, model, summary}) => ['深蹲教練 角度比對 v1', `時間：${at}，影片 ${Math.round(sec)} 秒，${modelText[model]}模型，${summary.rows.length} 下`,
   `最低點膝角平均差 ${summary.meanAbs.toFixed(1)}°，${biasText(summary)}`, `結果：${verdictText(summary)}`,
   ...summary.rows.map((r, i) => `${i + 1}. ${rowText(r)}`)].join('\n');

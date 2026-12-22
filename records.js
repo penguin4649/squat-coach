@@ -1,13 +1,14 @@
 // Saved sets, and the text made from them. No page and no storage here.
-// A set: {id: start time in ms, sec, reason, settings, pictures, clearPictures, reps, trace}. reps and settings come from squat.js.
+// A set: {id: start time in ms, sec, reason, model, settings, pictures, clearPictures, reps, trace}. reps and settings come from squat.js.
 import {ruleById, makeBaseline} from './squat.js';
 
+export const STORE = 'squat-coach-v2'; // the name it is saved under
 const VERSION = 'v2', MAX_SETS = 200, SETS_FOR_CLAUDE = 10;
 const one = (x, digits = 0) => (Math.round(x * 10 ** digits) / 10 ** digits || 0).toFixed(digits); // || 0 turns -0 into 0
 const mean = a => a.reduce((sum, x) => sum + x, 0) / a.length;
 const labels = r => r.flags.map(id => ruleById(id).label).join('、');
 
-export const emptyStore = () => ({sets: [], baseline: null, facing: 'user', depth: '10'});
+export const emptyStore = () => ({sets: [], baseline: null, facing: 'user', depth: '10', model: 'full'});
 // Whatever is in the phone's storage: ours, nothing, or damaged.
 export function parseStore(text) {
   try {
@@ -21,8 +22,11 @@ export const withoutSet = (store, id) => ({...store, sets: store.sets.filter(s =
 // null when the set has too few good reps to learn from.
 export function baselineFrom(set) {
   const b = makeBaseline(set.reps);
-  return b && {...b, id: set.id};
+  return b && {...b, id: set.id, model: set.model};
 }
+// Each model is off by its own amount, so a baseline only fits sets measured with the same one.
+export const activeBaseline = store => store.baseline?.model === store.model ? store.baseline : null;
+export const modelText = {full: '標準', heavy: '精準'};
 
 export const dateText = id => new Date(id).toLocaleString('zh-TW', {month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false});
 export const depthText = d => Math.abs(d) < 3 ? '大約水平' : d > 0 ? `高於水平 ${one(d)}°` : `低於水平 ${one(-d)}°`;
@@ -44,7 +48,7 @@ export const averageText = s => s.depthDeg === null ? '' : `平均${depthText(s.
 
 const limitsText = s => `深度 ${s.depthLimitDeg}°，前傾 ${one(s.leanLimitDeg)}°，腳跟 ${one(s.heelLimitPct, 1)}%${s.balanceRef === null ? '，沒有個人基準' : '，用個人基準'}`;
 // For finding out why a set was counted or judged the way it was.
-export const report = s => [`深蹲教練 ${VERSION}`, `時間：${dateText(s.id)}，${Math.round(s.sec)} 秒，結束原因：${s.reason}`, `門檻：${limitsText(s.settings)}`,
+export const report = s => [`深蹲教練 ${VERSION}`, `時間：${dateText(s.id)}，${Math.round(s.sec)} 秒，結束原因：${s.reason}，${modelText[s.model]}模型`, `門檻：${limitsText(s.settings)}`,
   `速度：${one(s.pictures / Math.max(s.sec, 1), 1)} 張／秒，看得清楚 ${one(s.clearPictures / Math.max(s.pictures, 1) * 100)}%`,
   ...s.reps.map(r => `${r.n}. ${labels(r) || 'OK'}｜${r.clear ? `${repText(r)}，膝角 ${one(r.kneeDeg)}°，腳跟 ${one(r.heelLiftPct, 1)}%，起身多前傾 ${one(r.hipsFirstDeg)}°，重心最偏 ${one(r.balanceFarPct)}%` : ''}`),
   `大腿角度（每 0.2 秒）：${s.trace.join(' ')}`].join('\n');

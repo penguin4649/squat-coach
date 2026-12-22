@@ -43,8 +43,8 @@ test('exactly 10 passes, just above does not, and 4 reps decide nothing', () => 
 });
 test('report', () => {
   const summary = summarise(pairs([[64, 60], [60, 66], [70, 62], [61, 59], [72, 60]]));
-  assert.equal(report({at: '2026/12/22', sec: 13.6, summary}), `深蹲教練 角度比對 v1
-時間：2026/12/22，影片 14 秒，5 下
+  assert.equal(report({at: '2026/12/22', sec: 13.6, model: 'heavy', summary}), `深蹲教練 角度比對 v1
+時間：2026/12/22，影片 14 秒，精準模型，5 下
 最低點膝角平均差 6.4°，程式平均量得偏彎 4.0°
 結果：過關，標準是平均差 10° 以內
 1. 手動 64°，程式 60°，差 −4°

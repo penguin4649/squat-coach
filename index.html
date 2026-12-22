@@ -74,6 +74,7 @@ h3{font-size:17px;margin:20px 0 4px}#forget{margin-top:10px}
     <p id="headline"></p>
     <p class="note" id="common"></p>
     <p class="note" id="average"></p>
+    <p id="slow" style="color:var(--bad);font-weight:600" hidden></p>
     <ol id="reps"></ol>
     <p class="note" style="margin-bottom:14px">重心 0% 是腳跟，100% 是腳尖。這是估算，誤差大。</p>
     <div class="row">
@@ -101,6 +102,7 @@ h3{font-size:17px;margin:20px 0 4px}#forget{margin-top:10px}
     <div class="set">
       <label>鏡頭<select id="facing"><option value="user">前鏡頭（看得到畫面）</option><option value="environment">後鏡頭</option></select></label>
       <label>深度目標<select id="depth"><option value="30">半蹲就好</option><option value="10">大腿大約水平</option><option value="0">水平或更低</option></select></label>
+      <label>模型<select id="model"><option value="full">標準</option><option value="heavy">精準（多下載 21 MB，比較慢）</option></select></label>
     </div>
     <h3>我的基準</h3>
     <p class="note" id="baseline"></p>
@@ -113,7 +115,8 @@ import {loadLandmarker} from './model.js';
 import {measure, nearSide, checkSetup, makeStance, createCounter, pickCue, makeSettings, offBalance, ruleById, BASELINE_MIN_REPS, REP_THIGH} from './squat.js';
 import * as records from './records.js';
 
-const STORE = 'squat-coach-v2', LEFT_SEC = 5, SETS_SHOWN = 10;
+const LEFT_SEC = 5, SETS_SHOWN = 10;
+const SLOW = 8; // pictures per second. Real recordings thinned to fewer than this were judged wrong
 const $ = id => document.getElementById(id);
 const cam = $('cam'), view = $('view'), ctx = view.getContext('2d');
 const now = () => performance.now() / 1000;
@@ -143,11 +146,13 @@ function showResult(s) {
   $('headline').textContent = sum.count ? `${sum.count} 下，${sum.good} 下沒有明顯問題` : '這組沒有數到深蹲';
   $('common').textContent = sum.problems.map(p => `${p.label} ${p.n} 下`).join('，');
   $('average').textContent = records.averageText(sum);
+  $('slow').hidden = !sum.count || s.pictures / s.sec >= SLOW;
+  $('slow').textContent = `這組每秒只看了 ${Math.round(s.pictures / s.sec)} 張，太慢，結果不可靠。${s.model === 'heavy' ? '請到設定把模型改回標準。' : '關掉其他 App，讓手機涼一下再試。'}`;
   $('reps').replaceChildren(...s.reps.map(r => el('li', '', el('b', '', r.n), el('div', '', el('span', kind(r), records.verdictText(r)), el('small', '', records.repText(r))))));
   $('claude').hidden = !sum.count;
   $('remove').hidden = !store.sets.some(x => x.id === s.id); // a set without reps is shown but not kept
   $('learn').hidden = !records.baselineFrom(s) || store.baseline?.id === s.id;
-  if (!store.baseline && !$('learn').hidden) $('status').textContent = sum.good * 2 > sum.count ? '如果這組做得標準，按「設為我的基準」。之後會跟你自己比，判斷更準。'
+  if (!records.activeBaseline(store) && !$('learn').hidden) $('status').textContent = sum.good * 2 > sum.count ? '如果這組做得標準，按「設為我的基準」。之後會跟你自己比，判斷更準。'
     : '這組多半有問題。設為基準後，同樣的情況就不再提醒，所以確定動作標準才設。';
 }
 
@@ -162,8 +167,8 @@ function showSaved() {
     row.onclick = () => { showResult(s); showSaved(); $('result').scrollIntoView({behavior: 'smooth'}); };
     return el('li', '', row);
   }));
-  const limits = makeSettings(0, baseline);
-  $('baseline').textContent = baseline
+  const limits = makeSettings(0, baseline), fits = records.activeBaseline(store);
+  $('baseline').textContent = baseline && !fits ? `用 ${records.dateText(baseline.id)} 那組，但那組用的是${records.modelText[baseline.model]}模型，現在不會用到。換回去，或用現在的模型重設一次。` : baseline
     ? `用 ${records.dateText(baseline.id)} 那組。前傾超過 ${Math.round(limits.leanLimitDeg)}° 或腳跟比那組多抬小腿長的 5% 才提醒。換位置架手機、換鞋子，最好重設一次。`
     : `還沒有。做一組你覺得標準的動作，至少 ${BASELINE_MIN_REPS} 下，再按「設為我的基準」。沒有基準時，腳跟離地只抓得到很明顯的。`;
   $('forget').hidden = !baseline;
@@ -171,7 +176,7 @@ function showSaved() {
 
 function saveStore(next) {
   store = next; showSaved();
-  try { localStorage.setItem(STORE, JSON.stringify(store)); return true; } catch { return false; }
+  try { localStorage.setItem(records.STORE, JSON.stringify(store)); return true; } catch { return false; }
 }
 
 // ---- Phone ----
@@ -293,7 +298,7 @@ function loop(s, landmarker) {
 }
 
 // Leaves out the seconds after the person walked off.
-const toRecord = ({id, settings, reps, trace, upToSeen}, reason) => ({id, reason, settings, reps, ...upToSeen, trace: trace.slice(0, upToSeen.trace)});
+const toRecord = ({id, model, settings, reps, trace, upToSeen}, reason) => ({id, reason, model, settings, reps, ...upToSeen, trace: trace.slice(0, upToSeen.trace)});
 
 function closeCamera() {
   stream?.getTracks().forEach(t => t.stop()); stream = null; cam.srcObject = null;
@@ -317,8 +322,9 @@ function finish(reason) {
 }
 
 // The next set loads a fresh model.
+function closeModel() { model?.then(m => m.close()).catch(() => {}); model = null; }
 function modelBroke(why) {
-  model?.then(m => m.close()).catch(() => {}); model = null;
+  closeModel();
   finish('辨識中斷');
   if (why) fail(why);
 }
@@ -331,12 +337,12 @@ async function keepScreenOn(s) {
 $('start').onclick = async () => {
   fail(''); setState('loading'); $('progress').textContent = '開啟鏡頭';
   speak('準備'); // iPhone only allows later speech once a tap has started some
-  const s = set = {phase: 'setup', id: Date.now(), settings: makeSettings(Number(store.depth), store.baseline), hintAt: -10, pictures: 0, clearPictures: 0,
+  const s = set = {phase: 'setup', id: Date.now(), model: store.model, settings: makeSettings(Number(store.depth), records.activeBaseline(store)), hintAt: -10, pictures: 0, clearPictures: 0,
     reps: [], trace: [], upToSeen: {sec: 0, pictures: 0, clearPictures: 0, trace: 0}, lastCue: null, balanceRef: null};
   watchTilt();
   try { await openCamera(store.facing); } catch (e) { set = null; closeCamera(); setState('idle'); return fail(cameraHelp(e)); }
   let landmarker;
-  try { landmarker = await (model ??= loadLandmarker(text => $('progress').textContent = text, () => modelBroke())); } catch (e) { model = null; if (set !== s) return; set = null; closeCamera(); setState('idle'); return fail(`模型載入失敗：${e?.message || e}`); }
+  try { landmarker = await (model ??= loadLandmarker(store.model, text => $('progress').textContent = text, () => modelBroke())); } catch (e) { model = null; if (set !== s) return; set = null; closeCamera(); setState('idle'); return fail(`模型載入失敗：${e?.message || e}`); }
   if (set !== s) return;
   view.className = store.facing === 'user' ? 'mirror' : '';
   keepScreenOn(s);
@@ -363,10 +369,11 @@ $('remove').onclick = () => {
   const next = records.withoutSet(store, shown.id); showResult(next.sets[0] ?? null); saveStore(next);
 };
 $('more').onclick = () => { showAll = true; showSaved(); };
-for (const id of ['facing', 'depth']) $(id).onchange = () => saveStore({...store, [id]: $(id).value});
+for (const id of ['facing', 'depth', 'model']) $(id).onchange = () => saveStore({...store, [id]: $(id).value});
+$('model').addEventListener('change', closeModel);
 
-try { store = records.parseStore(localStorage.getItem(STORE)); } catch {} // storage can be switched off
-$('facing').value = store.facing; $('depth').value = store.depth;
+try { store = records.parseStore(localStorage.getItem(records.STORE)); } catch {} // storage can be switched off
+for (const id of ['facing', 'depth', 'model']) $(id).value = store[id];
 showResult(store.sets[0] ?? null); showSaved();
 setState('idle');
 </script>

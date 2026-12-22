@@ -90,11 +90,12 @@ body[data-state=marking]{overflow:hidden}
       <li>全部點完才顯示程式的答案，免得影響你。</li>
     </ol>
   </section>
-  <p class="note"><a href="./">回到深蹲教練</a></p>
+  <p class="note">現在測的是<span id="model"></span>模型。要換就到主頁的設定改。<br><a href="./">回到深蹲教練</a></p>
 </main>
 <script type="module">
 import {loadLandmarker} from './model.js';
 import {MAX_REPS, PASS_DEG, kneeAngle, cropRect, createFinder, summarise, signed, biasText, verdictText, report} from './check.js';
+import {parseStore, STORE, modelText} from './records.js';
 
 const LONGEST = 1280; // longest edge of the pictures measured and kept
 const GRAB = 24;      // a press this close to a point (screen pixels) picks it up
@@ -114,7 +115,8 @@ const PROBLEMS = {
 const $ = id => document.getElementById(id);
 const clip = $('clip'), work = $('work'), workCtx = work.getContext('2d');
 let job = null; // the video being worked on: {at, url, shots: [{picture, program, joints, taps}], ...}
-let model = null, wake = null;
+let modelName = 'full', model = null, wake = null;
+try { modelName = parseStore(localStorage.getItem(STORE)).model; } catch {} // the one chosen on the main page
 
 // ---- Screen ----
 
@@ -147,7 +149,7 @@ function drop(text = '') {
 
 async function open(file) {
   fail(''); setState('loading'); progress('打開影片'); scrollTo(0, 0);
-  const j = job = {at: new Date().toLocaleString('zh-TW'), url: URL.createObjectURL(file), shots: [], now: 0};
+  const j = job = {at: new Date().toLocaleString('zh-TW'), model: modelName, url: URL.createObjectURL(file), shots: [], now: 0};
   const unreadable = () => { if (job === j) drop('這支影片打不開。請換一支，或在「照片」裡重新存一次再選。'); };
   try {
     await new Promise((ok, bad) => { clip.onloadedmetadata = ok; clip.onerror = bad; clip.src = j.url; clip.load(); });
@@ -157,7 +159,7 @@ async function open(file) {
   clip.onerror = unreadable;
   stayAwake();
   let landmarker;
-  try { landmarker = await (model ??= loadLandmarker(progress, () => { model = null; if (['loading', 'watching'].includes(document.body.dataset.state)) drop('辨識中斷了，請再選一次影片。'); })); }
+  try { landmarker = await (model ??= loadLandmarker(modelName, progress, () => { model = null; if (['loading', 'watching'].includes(document.body.dataset.state)) drop('辨識中斷了，請再選一次影片。'); })); }
   catch (e) { model = null; if (job === j) drop(`模型載入失敗：${e?.message || e}`); return; }
   if (job === j) watch(j, landmarker);
 }
@@ -338,6 +340,7 @@ const resized = new ResizeObserver(() => {
 });
 resized.observe($('tap')); resized.observe($('both'));
 
+$('model').textContent = modelText[modelName];
 $('pick').onclick = () => $('file').click();
 $('file').onchange = () => { const file = $('file').files[0]; $('file').value = ''; if (file) open(file); };
 $('cancel').onclick = () => drop();

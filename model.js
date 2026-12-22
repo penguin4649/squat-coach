@@ -1,7 +1,8 @@
 // Loads the pose model from this site's own files.
-const FILES = {
-  wasm: {path: 'lib/vision_wasm_internal.wasm', size: 14936533, label: '執行檔'},
-  model: {path: 'lib/pose_full.task', size: 9398198, label: '模型'},
+const WASM = {path: 'lib/vision_wasm_internal.wasm', size: 14936533, label: '執行檔'};
+const MODELS = {
+  full: {path: 'lib/pose_full.task', size: 9398198, label: '模型'},
+  heavy: {path: 'lib/pose_heavy.task', size: 30664242, label: '精準模型'},
 };
 
 async function download({path, size, label}, onProgress) {
@@ -16,13 +17,13 @@ async function download({path, size, label}, onProgress) {
   return new Blob(parts, {type: 'application/wasm'});
 }
 
-// onProgress: called with a short line of text to show. Returns a PoseLandmarker in VIDEO mode, one person.
+// name: a key of MODELS. onProgress: called with a short line of text to show. Returns a PoseLandmarker in VIDEO mode, one person.
 // onLost: called when the phone takes the graphics memory back, as it can after switching apps.
 // From then on the model finds nobody and raises no error, so it has to be loaded again.
-export async function loadLandmarker(onProgress, onLost = () => {}) {
+export async function loadLandmarker(name, onProgress, onLost = () => {}) {
   const {PoseLandmarker} = await import('./lib/vision_bundle.mjs');
-  const wasmUrl = URL.createObjectURL(await download(FILES.wasm, onProgress));
-  const model = new Uint8Array(await (await download(FILES.model, onProgress)).arrayBuffer());
+  const wasmUrl = URL.createObjectURL(await download(WASM, onProgress));
+  const model = new Uint8Array(await (await download(MODELS[name], onProgress)).arrayBuffer());
   onProgress('啟動模型，約需幾秒');
   const canvas = document.createElement('canvas');
   canvas.addEventListener('webglcontextlost', onLost);

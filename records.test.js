@@ -1,11 +1,11 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {makeSettings} from './squat.js';
-import {parseStore, emptyStore, withSet, withoutSet, baselineFrom, summarize, averageText, report, claudePrompt} from './records.js';
+import {parseStore, emptyStore, withSet, withoutSet, baselineFrom, summarize, averageText, activeBaseline, report, claudePrompt} from './records.js';
 
 const rep = (n, more = {}) => ({n, clear: true, depthDeg: 2, kneeDeg: 70, trunkLeanDeg: 40, heelLiftPct: 3, balancePct: 55, balanceFarPct: 60, hipsFirstDeg: 0, downSec: 1.5, upSec: 1.2, flags: [], ...more});
 const unclear = n => ({n, clear: false, flags: ['unclear']});
-const set = (id, reps) => ({id, sec: 30, reason: '手動結束', settings: makeSettings(), pictures: 900, clearPictures: 810, reps, trace: [87, 40, 'x']});
+const set = (id, reps) => ({id, sec: 30, reason: '手動結束', model: 'full', settings: makeSettings(), pictures: 900, clearPictures: 810, reps, trace: [87, 40, 'x']});
 const five = [1, 2, 3, 4, 5].map(n => rep(n));
 
 test('storage that is missing, damaged or from another version reads as empty', () => {
@@ -31,6 +31,12 @@ test('a baseline takes the typical rep of a set with 5 good ones, and remembers 
   assert.equal(baselineFrom(set(1, five.slice(1))), null);
   const b = baselineFrom(set(7, [...five, rep(6, {trunkLeanDeg: 70})]));
   assert.deepEqual([b.id, b.trunkLeanDeg], [7, 40]);
+});
+test('a baseline is not used with another model', () => {
+  const store = {...emptyStore(), baseline: baselineFrom(set(1, five))};
+  assert.equal(activeBaseline(store), store.baseline);
+  assert.equal(activeBaseline({...store, model: 'heavy'}), null);
+  assert.equal(activeBaseline(emptyStore()), null);
 });
 test('a summary counts good reps, ranks problems, and averages only what was seen clearly', () => {
   const s = summarize(set(1, [rep(1), rep(2, {depthDeg: 20, flags: ['shallow']}), rep(3, {depthDeg: 14, flags: ['forward', 'shallow']}), unclear(4)]));
