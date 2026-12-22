@@ -130,7 +130,7 @@ function setState(name) {
   document.body.dataset.state = name;
   const live = name !== 'idle' && name !== 'loading';
   $('intro').hidden = live; $('hud').hidden = !live;
-  $('start').disabled = name === 'loading';
+  $('start').disabled = $('model').disabled = name === 'loading';
   $('setup').hidden = name !== 'setup'; $('big').hidden = name === 'setup';
   $('big').textContent = name === 'active' ? '0' : ''; $('say').textContent = '';
 }
@@ -147,7 +147,7 @@ function showResult(s) {
   $('common').textContent = sum.problems.map(p => `${p.label} ${p.n} 下`).join('，');
   $('average').textContent = records.averageText(sum);
   $('slow').hidden = !sum.count || s.pictures / s.sec >= SLOW;
-  $('slow').textContent = `這組每秒只看了 ${Math.round(s.pictures / s.sec)} 張，太慢，結果不可靠。${s.model === 'heavy' ? '請到設定把模型改回標準。' : '關掉其他 App，讓手機涼一下再試。'}`;
+  $('slow').textContent = `這組每秒只看了 ${Math.floor(s.pictures / s.sec)} 張，太慢，結果不可靠。${store.model === 'heavy' ? '請到設定把模型改回標準。' : '關掉其他 App，讓手機涼一下再試。'}`;
   $('reps').replaceChildren(...s.reps.map(r => el('li', '', el('b', '', r.n), el('div', '', el('span', kind(r), records.verdictText(r)), el('small', '', records.repText(r))))));
   $('claude').hidden = !sum.count;
   $('remove').hidden = !store.sets.some(x => x.id === s.id); // a set without reps is shown but not kept
@@ -342,7 +342,9 @@ $('start').onclick = async () => {
   watchTilt();
   try { await openCamera(store.facing); } catch (e) { set = null; closeCamera(); setState('idle'); return fail(cameraHelp(e)); }
   let landmarker;
-  try { landmarker = await (model ??= loadLandmarker(store.model, text => $('progress').textContent = text, () => modelBroke())); } catch (e) { model = null; if (set !== s) return; set = null; closeCamera(); setState('idle'); return fail(`模型載入失敗：${e?.message || e}`); }
+  // A model that was swapped out can still report a loss later. Only the current one matters.
+  const mine = model ??= loadLandmarker(store.model, text => $('progress').textContent = text, () => { if (model === mine) modelBroke(); });
+  try { landmarker = await mine; } catch (e) { model = null; if (set !== s) return; set = null; closeCamera(); setState('idle'); return fail(`模型載入失敗：${e?.message || e}`); }
   if (set !== s) return;
   view.className = store.facing === 'user' ? 'mirror' : '';
   keepScreenOn(s);

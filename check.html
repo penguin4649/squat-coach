@@ -132,14 +132,19 @@ function setState(name) {
 const progress = text => $('progress').textContent = text;
 const fail = text => { $('error').textContent = text; $('error').hidden = !text; };
 
-async function stayAwake() { try { wake = await navigator.wakeLock?.request('screen'); } catch {} }
+// The phone releases the lock by itself when the page is hidden.
+async function stayAwake() {
+  const j = job; let lock = null;
+  try { lock = await navigator.wakeLock?.request('screen'); } catch {}
+  if (job === j && wake?.released !== false) wake = lock; else lock?.release().catch(() => {});
+}
 
 function closeClip() {
   clip.onloadedmetadata = clip.onerror = clip.onended = null;
   clip.removeAttribute('src'); clip.load();
   if (job?.url) URL.revokeObjectURL(job.url);
   work.width = work.height = 0;
-  wake?.release().catch(() => {}); wake = null;
+  wake?.release().catch(() => {}); wake = null; press = null;
 }
 function drop(text = '') {
   closeClip(); job = null; setState('idle'); fail(text); scrollTo(0, 0);
