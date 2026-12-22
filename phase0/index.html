@@ -154,7 +154,7 @@ function describeStalls(r) {
 
 function report(r) {
   const s = stats(r), v = navigator.userAgent;
-  return ['深蹲鏡頭測試 第 0 階段（第 2 版）', `時間：${r.at}`, `長度：${clock(r.sec)}${r.stopReason ? `（${r.stopReason}）` : ''}`,
+  return ['深蹲鏡頭測試 第 0 階段（第 3 版）', `時間：${r.at}`, `長度：${clock(r.sec)}${r.stopReason ? `（${r.stopReason}）` : ''}`,
     ...checks(r).map(c => `[${c.state}] ${c.name}${c.note ? `：${c.note}` : ''}`),
     `平均 ${s.avg.toFixed(1)} 張／秒，鏡頭送出 ${s.cam ? s.cam.toFixed(1) : '不明'} 張／秒`,
     `每張處理時間：中位數 ${pct(r.ms, .5).toFixed(1)} ms，較慢的 5% 超過 ${pct(r.ms, .95).toFixed(1)} ms`,
@@ -236,7 +236,7 @@ async function modelBytes(name) {
 }
 
 async function loadModel() {
-  if (landmarker && loadedModel === run.model) return;
+  if (landmarker && loadedModel === run.model) { run.engine = `${landmarker.engine}，沿用上次載入的`; return; }
   const {PoseLandmarker} = await import('./lib/vision_bundle.mjs');
   const wasmBlob = await download(WASM, '執行檔');
   const model = await modelBytes(run.model);
@@ -248,7 +248,7 @@ async function loadModel() {
   landmarker?.close(); landmarker = null;
   try { landmarker = await make('GPU'); run.engine = 'GPU'; }
   catch (e) { run.gpuError = String(e?.message || e).slice(0, 200); landmarker = await make('CPU'); run.engine = 'CPU'; }
-  loadedModel = run.model; landmarker.links = PoseLandmarker.POSE_CONNECTIONS;
+  loadedModel = run.model; landmarker.engine = run.engine; landmarker.links = PoseLandmarker.POSE_CONNECTIONS;
   URL.revokeObjectURL(blobUrl);
 }
 
