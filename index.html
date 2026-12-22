@@ -75,6 +75,7 @@ h3{font-size:17px;margin:20px 0 4px}#forget{margin-top:10px}
     <p class="note" id="common"></p>
     <p class="note" id="average"></p>
     <ol id="reps"></ol>
+    <p class="note" style="margin-bottom:14px">重心 0% 是腳跟，100% 是腳尖。這是估算，誤差大。</p>
     <div class="row">
       <button id="claude">複製給 Claude 總結</button><button id="learn">設為我的基準</button><button id="copy">複製數據</button><button id="remove">刪除這組</button>
     </div>
@@ -84,7 +85,7 @@ h3{font-size:17px;margin:20px 0 4px}#forget{margin-top:10px}
     <h2>紀錄</h2>
     <ol id="sets"></ol>
     <button id="more" hidden>顯示全部</button>
-    <p class="note" style="margin-top:12px">長條一根是一下。長的沒有明顯問題，短的有，空心的看不清楚。紀錄只存在這支手機。很多天沒開網頁，iPhone 可能會清掉，加到主畫面比較保險。</p>
+    <p class="note" style="margin-top:12px">長條一根是一下。長的沒有明顯問題，短的有，空心的看不清楚。紀錄只存在這支手機。很多天沒開網頁，iPhone 可能會清掉。想長期保存，就先加到主畫面，以後都從那裡開。瀏覽器裡的舊紀錄不會跟過去。</p>
   </section>
   <section>
     <h2>怎麼用</h2>
@@ -109,7 +110,7 @@ h3{font-size:17px;margin:20px 0 4px}#forget{margin-top:10px}
 </main>
 <script type="module">
 import {loadLandmarker} from './model.js';
-import {measure, nearSide, checkSetup, makeStance, createCounter, pickCue, makeSettings, offBalance, BASELINE_MIN_REPS} from './squat.js';
+import {measure, nearSide, checkSetup, makeStance, createCounter, pickCue, makeSettings, offBalance, ruleById, BASELINE_MIN_REPS, REP_THIGH} from './squat.js';
 import * as records from './records.js';
 
 const STORE = 'squat-coach-v2', LEFT_SEC = 5, SETS_SHOWN = 10;
@@ -117,8 +118,8 @@ const $ = id => document.getElementById(id);
 const cam = $('cam'), view = $('view'), ctx = view.getContext('2d');
 const now = () => performance.now() / 1000;
 
-let landmarker = null, stream = null, wake = null, tilt = null, set = null;
-let store = records.emptyStore(), shown = null, showAll = false; // shown: the saved set on screen
+let model = null, stream = null, wake = null, tilt = null, set = null;
+let store = records.emptyStore(), shown = null, showAll = false; // model: a promise. shown: the saved set on screen
 
 // ---- Screen ----
 
@@ -146,7 +147,8 @@ function showResult(s) {
   $('claude').hidden = !sum.count;
   $('remove').hidden = !store.sets.some(x => x.id === s.id); // a set without reps is shown but not kept
   $('learn').hidden = !records.baselineFrom(s) || store.baseline?.id === s.id;
-  if (!store.baseline && !$('learn').hidden) $('status').textContent = '如果這組做得標準，按「設為我的基準」。之後會跟你自己比，判斷更準。';
+  if (!store.baseline && !$('learn').hidden) $('status').textContent = sum.good * 2 > sum.count ? '如果這組做得標準，按「設為我的基準」。之後會跟你自己比，判斷更準。'
+    : '這組多半有問題。設為基準後，同樣的情況就不再提醒，所以確定動作標準才設。';
 }
 
 function showSaved() {
@@ -162,7 +164,7 @@ function showSaved() {
   }));
   const limits = makeSettings(0, baseline);
   $('baseline').textContent = baseline
-    ? `用 ${records.dateText(baseline.id)} 那組。前傾超過 ${Math.round(limits.leanLimitDeg)}° 或腳跟比那組多抬 5% 才提醒。換位置架手機、換鞋子，最好重設一次。`
+    ? `用 ${records.dateText(baseline.id)} 那組。前傾超過 ${Math.round(limits.leanLimitDeg)}° 或腳跟比那組多抬小腿長的 5% 才提醒。換位置架手機、換鞋子，最好重設一次。`
     : `還沒有。做一組你覺得標準的動作，至少 ${BASELINE_MIN_REPS} 下，再按「設為我的基準」。沒有基準時，腳跟離地只抓得到很明顯的。`;
   $('forget').hidden = !baseline;
 }
@@ -219,7 +221,7 @@ function draw(points, m, balanceRef) {
   for (const n of ['shoulder', 'hip', 'knee', 'ankle', 'heel', 'toe']) ctx.lineTo(...at(j[n]));
   ctx.stroke();
   // Line of force: from the body's centre of mass straight down to the foot.
-  ctx.strokeStyle = ctx.fillStyle = balanceRef !== null && offBalance(m.balancePct, balanceRef) ? '#ff6b5e' : '#d7ff3e';
+  ctx.strokeStyle = ctx.fillStyle = balanceRef !== null && m.thighDeg < REP_THIGH && offBalance(m.balancePct, balanceRef) ? '#ff6b5e' : '#d7ff3e';
   const [x, y] = at(m.com);
   ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x, Math.max(at(j.heel)[1], at(j.toe)[1])); ctx.stroke();
   ctx.beginPath(); ctx.arc(x, y, h / 70, 0, 7); ctx.fill();
@@ -232,7 +234,7 @@ const PHASES = {
   setup(s, f) {
     const list = checkSetup(f.points, f.aspect, {brightness: brightness(), rollDeg: tilt?.rollDeg ?? null, pitchDeg: tilt?.pitchDeg ?? null});
     const bad = list.find(c => !c.ok);
-    $('setup').replaceChildren(...list.map(c => { const li = document.createElement('li'); li.textContent = c.label; li.className = c.ok ? 'ok' : ''; return li; }));
+    $('setup').replaceChildren(...list.map(c => { const li = document.createElement('li'); li.textContent = c.measured ? c.label : `${c.label}（沒有量到）`; li.className = c.ok && c.measured ? 'ok' : ''; return li; }));
     $('say').textContent = bad ? bad.say : '很好，站著別動';
     if (bad) {
       s.goodSince = null;
@@ -267,12 +269,12 @@ const PHASES = {
     if (!rep) return;
     s.reps.push(rep); saveStore(records.withSet(store, toRecord(s, '頁面關閉')));
     const cue = pickCue(rep, s.lastCue); s.lastCue = cue?.id ?? null;
-    $('big').textContent = rep.n; $('say').textContent = cue?.say ?? '';
+    $('big').textContent = rep.n; $('say').textContent = rep.flags.length ? (cue ?? ruleById(rep.flags[0])).say : ''; // a repeated problem stays on screen without being said again
     speak(cue ? `${rep.n}，${cue.say}` : String(rep.n));
   },
 };
 
-function loop(s) {
+function loop(s, landmarker) {
   let lastTime = -1;
   const step = () => {
     if (set !== s) return;
@@ -281,7 +283,7 @@ function loop(s) {
     lastTime = cam.currentTime;
     if (view.width !== cam.videoWidth || view.height !== cam.videoHeight) { view.width = cam.videoWidth; view.height = cam.videoHeight; }
     let points;
-    try { points = landmarker.detectForVideo(cam, performance.now()).landmarks[0]; } catch (e) { fail(`辨識出錯：${e?.message || e}`); return finish('辨識出錯'); }
+    try { points = landmarker.detectForVideo(cam, performance.now()).landmarks[0]; } catch (e) { return modelBroke(`辨識出錯：${e?.message || e}`); }
     const aspect = cam.videoWidth / cam.videoHeight;
     const m = points ? measure(points, aspect, s.side ?? nearSide(points)) : null;
     draw(points, m, s.balanceRef);
@@ -302,13 +304,28 @@ function closeCamera() {
 function finish(reason) {
   const s = set; if (!s) return;
   set = null; closeCamera(); setState('idle');
-  if (s.phase !== 'active') return; // stopped before the set began: nothing to show
+  if (s.phase !== 'active') { // stopped before the set began: nothing to show
+    if (reason !== '手動結束') fail(`${reason}，請再按一次「開始一組」。`);
+    return;
+  }
   const done = toRecord(s, reason), sum = records.summarize(done), worst = sum.problems.find(p => p.id !== 'unclear');
   const saved = !done.reps.length || saveStore(records.withSet(store, done));
   showResult(done); showSaved();
   if (!saved) $('status').textContent = '這支手機不讓網頁存紀錄，要留就先複製數據。';
   $('result').scrollIntoView();
   speak(`結束，${sum.count} 下` + (sum.count ? `，${sum.good} 下沒有明顯問題` : '') + (worst ? `。最常見的是${worst.label}` : ''));
+}
+
+// The next set loads a fresh model.
+function modelBroke(why) {
+  model?.then(m => m.close()).catch(() => {}); model = null;
+  finish('辨識中斷');
+  if (why) fail(why);
+}
+async function keepScreenOn(s) {
+  let lock = null;
+  try { lock = await navigator.wakeLock?.request('screen'); } catch {}
+  if (set === s && !wake) wake = lock; else lock?.release().catch(() => {});
 }
 
 $('start').onclick = async () => {
@@ -318,14 +335,18 @@ $('start').onclick = async () => {
     reps: [], trace: [], upToSeen: {sec: 0, pictures: 0, clearPictures: 0, trace: 0}, lastCue: null, balanceRef: null};
   watchTilt();
   try { await openCamera(store.facing); } catch (e) { set = null; closeCamera(); setState('idle'); return fail(cameraHelp(e)); }
-  try { landmarker ??= await loadLandmarker(text => $('progress').textContent = text); } catch (e) { set = null; closeCamera(); setState('idle'); return fail(`模型載入失敗：${e?.message || e}`); }
+  let landmarker;
+  try { landmarker = await (model ??= loadLandmarker(text => $('progress').textContent = text, () => modelBroke())); } catch (e) { model = null; if (set !== s) return; set = null; closeCamera(); setState('idle'); return fail(`模型載入失敗：${e?.message || e}`); }
   if (set !== s) return;
   view.className = store.facing === 'user' ? 'mirror' : '';
-  try { wake = await navigator.wakeLock?.request('screen'); } catch {}
-  setState('setup'); loop(s);
+  keepScreenOn(s);
+  setState('setup'); loop(s, landmarker);
 };
 $('stop').onclick = () => finish('手動結束');
-document.addEventListener('visibilitychange', () => { if (document.hidden && document.body.dataset.state !== 'loading') finish('螢幕關閉或離開頁面'); });
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden) { if (set && !wake) keepScreenOn(set); } // the phone refuses while hidden, as when leaving during the download
+  else if (document.body.dataset.state !== 'loading') finish('螢幕關閉或離開頁面');
+});
 
 async function copy(text, done) {
   try { await navigator.clipboard.writeText(text); $('status').textContent = done; } catch { $('status').textContent = '複製失敗，請再按一次'; }

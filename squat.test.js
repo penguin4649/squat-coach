@@ -117,7 +117,9 @@ test('a baseline moves the lean limit to 10 degrees past the person own lean', (
 test('a baseline needs 5 reps that were deep enough and clear', () => {
   assert.equal(makeBaseline(run(times(4, () => rep()))), null);
   assert.equal(makeBaseline(run([...times(4, () => rep()), ...rep(faults.shallow)])), null);
+  assert.equal(makeBaseline(run([...times(4, () => rep()), ...rep(faults.fast)])), null);
   assert.ok(makeBaseline(run(times(5, () => rep()))));
+  assert.ok(makeBaseline(run(times(5, () => rep(faults.forward)))), 'lean is what a baseline is for');
 });
 test('a camera angle that shifts every balance reading does not flag good reps', () => {
   assert.equal(flagged(run(times(5, () => rep()), {always: {balanceShift: 0.35}}), 'balance'), 0);
@@ -129,6 +131,24 @@ test('a small dip and a bounce at the bottom do not add reps', () => {
 test('a rep with the leg hidden counts but is not judged', () => {
   const reps = run([...rep({during: ({k}) => k > 0.6 ? {visibility: 0.2} : {}}), ...rep()]);
   assert.deepEqual(reps.map(r => [r.n, r.clear, r.flags]), [[1, false, ['unclear']], [2, true, []]]);
+});
+test('a rep is not judged when pictures stop for over 0.3 s, or when over a fifth of them are unclear', () => {
+  const poses = rep(), hide = keep => poses.map((p, i) => keep(i) ? p : {...p, visibility: 0.2});
+  assert.equal(run(hide(i => i < 40 || i > 50))[0].clear, false);
+  assert.equal(run(hide(i => i % 3))[0].clear, false);
+  assert.equal(run(hide(i => i % 8))[0].clear, true);
+});
+test('without a baseline, lean is allowed to 50 degrees and the heel reading to 15%', () => {
+  const lean = deg => run(rep({bottom: {thigh: 0, shin: 60, lean: deg}}))[0].flags.includes('forward');
+  assert.deepEqual([lean(47), lean(53)], [false, true]);
+  const heel = up => run(rep({during: ({k}) => ({heelDrift: k * up})}))[0].flags.includes('heel');
+  assert.deepEqual([heel(0.12), heel(0.18)], [false, true]);
+});
+test('holding a quarter squat with a slightly bent stance does not run up reps', () => {
+  const bent = {thigh: 73, shin: 80, lean: 6}, frame = (pose, t) => ({t, ...measure(person(pose), ASPECT, 'left')});
+  const counter = createCounter(makeStance([frame(bent, 0)]));
+  const reps = Array.from({length: 90}, (_, i) => counter.push(frame({...bent, thigh: 59}, i / FPS))).filter(Boolean);
+  assert.equal(reps.length, 0);
 });
 test('stepping away is not a rep', () => {
   assert.equal(run(rep({during: ({t}) => ({shift: Math.max(0, t) * -0.12})})).length, 0);
@@ -153,7 +173,13 @@ test('setup names what is wrong', () => {
   assert.deepEqual(failing(person(), {...calm, rollDeg: 9}), ['level']);
   assert.deepEqual(failing(person(), {...calm, brightness: 20}), ['light']);
   assert.ok(failing(person({visibility: 0.2})).includes('body'));
+  assert.deepEqual(failing(person(), {...calm, pitchDeg: 30}), ['level']);
   assert.deepEqual(failing(person(), {brightness: null, rollDeg: null, pitchDeg: null}), []);
   assert.equal(failing(null)[0], 'body');
+});
+test('setup says when the phone angle was never measured', () => {
+  const level = env => checkSetup(person(), ASPECT, env).find(c => c.id === 'level');
+  assert.equal(level(calm).measured, true);
+  assert.equal(level({...calm, rollDeg: null, pitchDeg: null}).measured, false);
 });
 test('picks the side nearer the camera', () => assert.equal(nearSide(person()), 'left'));

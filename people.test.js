@@ -15,6 +15,8 @@ function load(name, side) {
   const firstDip = frame.findIndex(m => m.thighDeg < 60);
   return {fps, aspect, pictures, frames: frame, standing: frame.slice(0, firstDip).filter(m => m.thighDeg > 80)};
 }
+// A camera angle moves every balance reading of a person by about the same amount.
+const shifted = (person, by) => ({...person, frames: person.frames.map(m => ({...m, balancePct: m.balancePct + by})), standing: person.standing.map(m => ({...m, balancePct: m.balancePct + by}))});
 function run({fps, frames, standing}, settings = makeSettings()) {
   const counter = createCounter(makeStance(standing), settings);
   return frames.map((m, i) => counter.push({t: i / fps, ...m})).filter(Boolean);
@@ -31,6 +33,26 @@ test('setup accepts each of them while they stand sideways', () => {
     const standing = pictures.filter((_, i) => frames[i].thighDeg > 80);
     const passed = standing.filter(p => checkSetup(p, aspect, {brightness: null, rollDeg: null, pitchDeg: null}).every(c => c.ok));
     assert.ok(passed.length > standing.length * 0.95, `${name}: ${passed.length} of ${standing.length}`);
+  }
+});
+
+test('own baseline never flags the same good reps, whatever the camera angle does to the balance reading', () => {
+  for (const by of [-14, -8, 0, 15, 25]) {
+    const person = shifted(livingRoom, by);
+    assert.deepEqual(flags(run(person, makeSettings(10, makeBaseline(run(person))))), Array(7).fill(''), `shift ${by}`);
+  }
+});
+test('one picture that looks like standing at the bottom does not split a rep', () => {
+  const lowest = livingRoom.frames.findIndex(m => m.thighDeg < 0), frames = [...livingRoom.frames];
+  frames[lowest] = {...frames[lowest], thighDeg: 86};
+  assert.equal(run({...livingRoom, frames}).length, 7);
+});
+test('one wild heel point as a rep ends does not drop the rep', () => {
+  const bottom = livingRoom.frames.findIndex(m => m.thighDeg < 0), end = livingRoom.frames.findIndex((m, i) => i > bottom && m.thighDeg > 75);
+  for (const i of [end, end + 1]) {
+    const frames = [...livingRoom.frames];
+    frames[i] = {...frames[i], heelX: frames[i].heelX + frames[i].shank};
+    assert.equal(run({...livingRoom, frames}).length, 7);
   }
 });
 

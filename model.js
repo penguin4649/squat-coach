@@ -17,13 +17,17 @@ async function download({path, size, label}, onProgress) {
 }
 
 // onProgress: called with a short line of text to show. Returns a PoseLandmarker in VIDEO mode, one person.
-export async function loadLandmarker(onProgress) {
+// onLost: called when the phone takes the graphics memory back, as it can after switching apps.
+// From then on the model finds nobody and raises no error, so it has to be loaded again.
+export async function loadLandmarker(onProgress, onLost = () => {}) {
   const {PoseLandmarker} = await import('./lib/vision_bundle.mjs');
   const wasmUrl = URL.createObjectURL(await download(FILES.wasm, onProgress));
   const model = new Uint8Array(await (await download(FILES.model, onProgress)).arrayBuffer());
   onProgress('啟動模型，約需幾秒');
+  const canvas = document.createElement('canvas');
+  canvas.addEventListener('webglcontextlost', onLost);
   const make = delegate => PoseLandmarker.createFromOptions({wasmLoaderPath: 'lib/vision_wasm_internal.js', wasmBinaryPath: wasmUrl},
-    {baseOptions: {modelAssetBuffer: model.slice(), delegate}, runningMode: 'VIDEO', numPoses: 1});
+    {baseOptions: {modelAssetBuffer: model.slice(), delegate}, canvas, runningMode: 'VIDEO', numPoses: 1});
   const landmarker = await make('GPU').catch(() => make('CPU'));
   URL.revokeObjectURL(wasmUrl);
   return landmarker;

@@ -14,9 +14,9 @@ const SEGMENTS = [
   ['hip', 'knee', 0.284, 0.41], ['knee', 'ankle', 0.086, 0.44], ['heel', 'toe', 0.028, 0.44],
 ];
 
-const STANDING_MARGIN = 15; // thigh within this of its standing angle counts as standing again
-const REP_THIGH = 60;       // thigh must stay below this for HOLD seconds for a dip to count as a rep
-const HOLD = 0.2;
+export const REP_THIGH = 60;      // thigh must stay below this for HOLD seconds for a dip to count as a rep
+export const HOLD = 0.2;
+export const standingAt = stance => Math.max(stance.thighDeg - 15, REP_THIGH + 5); // thigh above this counts as standing again
 const MIN_VISIBILITY = 0.5;
 
 const deg = rad => rad * 180 / Math.PI;
@@ -57,7 +57,7 @@ export function measure(points, aspect, side) {
 // First failing check is the one to fix first. env: {brightness 0-255, rollDeg, pitchDeg}; null when unknown.
 export const SETUP_CHECKS = [
   {id: 'light', label: '光線夠', say: '光線太暗，請開燈', ok: ({env}) => env.brightness === null || env.brightness > 45},
-  {id: 'level', label: '手機沒歪', say: '手機歪了，請擺正', ok: ({env}) => env.rollDeg === null || (Math.abs(env.rollDeg) <= 4 && Math.abs(env.pitchDeg) <= 20)},
+  {id: 'level', label: '手機沒歪', say: '手機歪了，請擺正', measured: ({env}) => env.rollDeg !== null, ok: ({env}) => env.rollDeg === null || (Math.abs(env.rollDeg) <= 4 && Math.abs(env.pitchDeg) <= 20)},
   {id: 'body', label: '全身入鏡', say: '請退後，讓全身都入鏡', ok: ({points, m}) => !!m && m.seen && points[0].y > 0.02 && m.joints.toe.y < 0.99 && m.joints.heel.y < 0.99},
   {id: 'near', label: '距離剛好', say: '請靠近一點', ok: ({m}) => !!m && m.joints.heel.y - m.joints.ear.y > 0.35},
   {id: 'side', label: '側面對鏡頭', say: '請轉成側面', ok: ({m, widthRatio}) => !!m && widthRatio < 0.35 && Math.abs(m.joints.toe.x - m.joints.heel.x) / m.shank > 0.25},
@@ -72,7 +72,8 @@ export function checkSetup(points, aspect, env) {
     const width = (Math.abs(points[11].x - points[12].x) + Math.abs(points[23].x - points[24].x)) / 2 * aspect;
     widthRatio = width / dist(m.joints.shoulder, m.joints.hip);
   }
-  return SETUP_CHECKS.map(c => ({...c, ok: c.ok({points, m, widthRatio, env})}));
+  const seen = {points, m, widthRatio, env};
+  return SETUP_CHECKS.map(c => ({...c, ok: c.ok(seen), measured: c.measured?.(seen) ?? true}));
 }
 
 // How this person measures while standing still.
@@ -139,16 +140,18 @@ function judge(all, stance, settings, n) {
   // How far down, 0 standing to 1 at the bottom.
   const down = x => (stance.thighDeg - x.thighDeg) / (stance.thighDeg - depthDeg);
   // Time the 20%-80% stretch, where the thigh moves clearly, then scale up: for a smooth move that stretch is 41% of the time.
-  const low = f.findIndex(x => down(x) >= 0.8), left = f.slice(0, low).findLastIndex(x => down(x) <= 0.2);
+  const reach = f.findIndex(x => down(x) >= 0.8), left = f.slice(0, reach).findLastIndex(x => down(x) <= 0.2);
   const rise = f.findLastIndex(x => down(x) >= 0.8), top = f.findIndex((x, i) => i > rise && down(x) <= 0.2);
   const end = f[top < 0 ? f.length - 1 : top];
-  const downSec = (f[low].t - f[Math.max(left, 0)].t) / 0.41, upSec = (end.t - f[rise].t) / 0.41;
+  const downSec = (f[reach].t - f[Math.max(left, 0)].t) / 0.41, upSec = (end.t - f[rise].t) / 0.41;
 
   // The trunk should not tip further forward during the first third of the way up. Compare with its angle at the very bottom.
   const bottom = f.filter(x => down(x) >= 0.97), leave = bottom.at(-1).t;
   const bottomLean = median(bottom.map(x => x.leanDeg));
   const firstThird = f.filter(x => x.t >= leave && x.t <= leave + (f.at(-1).t - leave) / 3 + 0.1);
-  const forward = held(f, x => x.balancePct, HOLD), back = -held(f, x => -x.balancePct, HOLD);
+  // Standing and squatting read differently, so only the low half is compared with a baseline, which is also taken there.
+  const low = f.filter(x => down(x) > 0.5);
+  const forward = held(low, x => x.balancePct, HOLD), back = -held(low, x => -x.balancePct, HOLD);
   const balanceRef = settings.balanceRef ?? stance.balancePct;
   const rep = {
     n, clear: true, depthDeg, downSec, upSec,
@@ -157,7 +160,7 @@ function judge(all, stance, settings, n) {
     hipsFirstDeg: Math.max(0, held(firstThird, x => x.leanDeg, 0.1) - bottomLean),
     heelLiftPct: held(f, x => (x.heelRise - stance.heelRise) * 100, HOLD),
     balanceFarPct: forward - balanceRef > balanceRef - back ? forward : back, // the reading that strayed furthest
-    balancePct: median(f.filter(x => down(x) > 0.5).map(x => x.balancePct)),
+    balancePct: median(low.map(x => x.balancePct)),
   };
   rep.flags = RULES.filter(r => r.broken(rep, {...settings, balanceRef})).map(r => r.id);
   return rep;
@@ -165,19 +168,20 @@ function judge(all, stance, settings, n) {
 
 // push({t, seen, ...measure()}) for every picture; returns the finished rep, or null.
 export function createCounter(stance, settings = makeSettings()) {
-  let frames = [], count = 0, lastSeen = null;
+  let frames = [], count = 0, lastSeen = null, upright = 0;
   return {
     push(f) {
       if (f.seen) lastSeen = f.t;
       else if (lastSeen === null || f.t - lastSeen > 2) { frames = []; return null; } // walked off
       frames.push(f);
       if (!f.seen) return null;
-      if (f.thighDeg < stance.thighDeg - STANDING_MARGIN) return null;
+      upright = f.thighDeg < standingAt(stance) ? 0 : upright + 1;
+      if (upright < 2) return null; // one picture can be wrong
       const done = held(frames.filter(x => x.seen), x => -x.thighDeg, HOLD) > -REP_THIGH ? frames : null;
       frames = done ? [f] : frames.filter(x => x.t > f.t - 0.3);
       if (!done) return null;
-      const start = done.find(x => x.seen);
-      if (Math.abs(f.heelX - start.heelX) > 0.4 * f.shank) return null; // the foot moved: a step, not a squat
+      const clear = done.filter(x => x.seen), heelX = part => median(part.map(x => x.heelX));
+      if (Math.abs(heelX(clear.slice(-3)) - heelX(clear.slice(0, 3))) > 0.4 * f.shank) return null; // the foot moved: a step, not a squat
       return judge(done, stance, settings, ++count);
     },
   };

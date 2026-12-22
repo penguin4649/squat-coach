@@ -1,11 +1,12 @@
-// Plays a video into the page as if it were the phone's camera, with the real model, and prints what the page ends up showing.
-// Needs playwright: node tools/e2e.mjs camera.mjpeg screenshots-dir [stopAfterSec]
+// Plays a video into the page as if it were the phone's camera, with the real model. Fails when the count is not the expected one,
+// a good rep is flagged, the page throws, or anything contacts another site.
+// Needs playwright: node tools/e2e.mjs camera.mjpeg screenshots-dir expectedGoodReps [stopAfterSec]
 import {createServer} from 'node:http';
 import {readFile, mkdir} from 'node:fs/promises';
 import {createRequire} from 'node:module';
 import {join, normalize} from 'node:path';
 
-const [video, shots, stopAfter = '60'] = process.argv.slice(2);
+const [video, shots, expected, stopAfter = '60'] = process.argv.slice(2);
 const root = new URL('..', import.meta.url).pathname;
 const types = {html: 'text/html', css: 'text/css', js: 'text/javascript', mjs: 'text/javascript', wasm: 'application/wasm'};
 const server = createServer(async (req, res) => {
@@ -43,6 +44,8 @@ async function doSet(name) {
   await page.waitForTimeout(300);
   await page.screenshot({path: join(shots, `${name}-result.png`), fullPage: true});
   console.log(`${name} spoken:`, (await page.evaluate(() => window.spoken.splice(0))).join('｜'));
+  const headline = await text('#headline');
+  if (headline !== `${expected} 下，${expected} 下沒有明顯問題`) problems.push(`${name}: ${headline}`);
   if (!await page.isVisible('#copy')) return false;
   await page.click('#copy'); await page.waitForFunction(() => document.querySelector('#status').textContent === '已複製');
   console.log(await page.evaluate(() => navigator.clipboard.readText()));
@@ -57,5 +60,6 @@ if (await doSet('set1') && await page.isVisible('#learn')) {
   console.log(await page.evaluate(() => navigator.clipboard.readText()));
   console.log('sets saved:', await page.locator('#sets li').count());
 }
-console.log('error shown:', await page.textContent('#error') || 'none', '\npage errors:', problems, '\nrequests to other sites:', outside);
+console.log('error shown:', await page.textContent('#error') || 'none', '\nproblems:', problems, '\nrequests to other sites:', outside);
 await browser.close(); server.close();
+process.exitCode = problems.length || outside.length ? 1 : 0;

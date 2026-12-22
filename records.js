@@ -27,7 +27,7 @@ export function baselineFrom(set) {
 export const dateText = id => new Date(id).toLocaleString('zh-TW', {month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false});
 export const depthText = d => Math.abs(d) < 3 ? '大約水平' : d > 0 ? `高於水平 ${one(d)}°` : `低於水平 ${one(-d)}°`;
 export const repText = r => r.clear
-  ? `${depthText(r.depthDeg)}，前傾 ${one(r.trunkLeanDeg)}°，重心 ${one(r.balancePct)}%，下 ${one(r.downSec, 1)} 秒、上 ${one(r.upSec, 1)} 秒` : '身體有部分看不清楚，這下只計次';
+  ? `${depthText(r.depthDeg)}，前傾 ${one(r.trunkLeanDeg)}°，重心 ${one(r.balancePct)}%，下 ${one(r.downSec, 1)} 秒、上 ${one(r.upSec, 1)} 秒` : '畫面中斷或身體沒看清楚，這下只計次';
 export const verdictText = r => labels(r) || '沒有明顯問題';
 export const isGood = r => r.clear && !r.flags.length;
 

@@ -1,0 +1,350 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<!-- Lets the page fetch only its own files. MediaPipe otherwise posts usage statistics to Google every minute. -->
+<meta http-equiv="Content-Security-Policy" content="connect-src 'self' blob:">
+<title>角度比對｜深蹲教練</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="style.css">
+<style>
+video{position:absolute;width:2px;height:2px;opacity:.01;top:0;left:0}
+#stage{background:#111;color:#fff;display:grid;justify-items:center;padding:32px 20px}
+#stage>div{max-width:560px;width:100%}#stage p{margin:0 0 18px}
+#error{color:#ffb4ab;font-weight:600}
+#work{display:block;max-width:100%;max-height:60vh;margin:0 auto 16px}
+body[data-state=marking]{overflow:hidden}
+#marking{position:fixed;inset:0;z-index:5;background:#111;color:#fff;display:grid;grid-template:auto 1fr auto/1fr;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;touch-action:none}
+#ask{padding:10px 16px 12px}#ask p{margin:0}
+#count{display:flex;justify-content:space-between;align-items:center;color:#c8c8c8}
+#joint{font-size:24px;line-height:1.3;font-weight:700}
+.view{position:relative;overflow:hidden;background:#000}
+.view canvas{position:absolute;inset:0;width:100%;height:100%}
+#marking .view canvas{touch-action:none;cursor:crosshair}
+#moves{display:grid;grid-template-columns:1fr 1.6fr;gap:12px;padding:12px 16px max(12px,env(safe-area-inset-bottom))}
+#moves button{min-height:54px;padding-inline:8px;touch-action:manipulation}
+#marking #quit{border-color:#777;touch-action:manipulation}
+@media (orientation:landscape) and (max-height:560px){
+  #marking{grid-template:1fr auto/1fr 270px}#marking .view{grid-area:1/1/3/2}
+  #moves{grid-template-columns:1fr;align-self:end}#undo{order:1}
+}
+#headline{font-size:28px;line-height:1.25;font-weight:700;margin:0 0 6px}
+#look{height:clamp(300px,56vh,440px);margin:16px 0 8px;border-radius:8px}
+.key{display:flex;flex-wrap:wrap;gap:4px 18px}.key span::before{content:"";display:inline-block;width:14px;height:14px;border-radius:50%;margin-right:6px;vertical-align:-2px;border:3px solid #111;outline:1px solid #888}
+.key .you::before{background:#d7ff3e}.key .program::before{background:#ff9d2e}
+#rows{list-style:none;margin:12px 0 16px;padding:0;border-top:1px solid var(--line)}
+#rows button{width:100%;border:0;border-bottom:1px solid var(--line);border-radius:0;padding:10px 6px;display:grid;grid-template-columns:1.6em 1fr 1fr 4.2em;gap:8px;text-align:left;align-items:baseline;font-variant-numeric:tabular-nums}
+#rows button[aria-pressed=true]{background:light-dark(#eef7c4,#2c3312)}
+#rows b{font-size:20px}#rows span:last-child{text-align:right}#rows .off{color:var(--bad)}
+</style>
+</head>
+<body data-state="idle">
+<video id="clip" playsinline muted preload="auto"></video>
+<section id="stage">
+  <div id="intro">
+    <h1>角度比對</h1>
+    <p>看程式量的膝蓋角度準不準。選一支側面深蹲影片，在每下最低的畫面點三個位置，再跟程式的答案比。影片只在手機上處理，不上傳。</p>
+    <p id="error" role="alert" hidden></p>
+    <button class="main" id="pick">選影片</button>
+    <input type="file" id="file" accept="video/*" hidden>
+  </div>
+  <div id="watching" hidden>
+    <canvas id="work" width="0" height="0"></canvas>
+    <p id="progress" role="status"></p>
+    <div class="row"><button class="main" id="resume" hidden>繼續播放</button><button id="cancel">取消</button></div>
+  </div>
+</section>
+<section id="marking" hidden>
+  <div id="ask">
+    <div id="count"><span id="which"></span><button id="quit">放棄</button></div>
+    <p id="joint" role="status"></p>
+    <p id="where"></p>
+  </div>
+  <div class="view"><canvas id="tap" aria-label="點髖、膝、踝的畫面"></canvas></div>
+  <div id="moves"><button id="undo">上一步</button><button class="main" id="next">下一下</button></div>
+</section>
+<main>
+  <section id="result" hidden>
+    <p id="headline"></p>
+    <p id="bias" style="margin:0"></p>
+    <p id="verdict" style="margin:0"></p>
+    <div class="view" id="look"><canvas id="both" aria-label="兩組點畫在同一張畫面上"></canvas></div>
+    <p class="note key"><span class="you">你點的</span><span class="program">程式量的</span></p>
+    <p class="note">點下面任一下，看那一下的畫面。</p>
+    <ol id="rows"></ol>
+    <div class="row"><button id="copy">複製結果</button><span id="copied" role="status"></span></div>
+  </section>
+  <section>
+    <h2>怎麼拍</h2>
+    <ol class="how">
+      <li>手機架在髖部高度，擺正，離你 2.5 到 3 公尺，從正側面拍。</li>
+      <li>從頭到腳都要入鏡。穿貼身一點的衣服，才找得到髖和膝蓋。</li>
+      <li>先側面站直 1 秒不動，再做 5 到 10 下。超過 10 下只比前 10 下。</li>
+    </ol>
+  </section>
+  <section>
+    <h2>怎麼比</h2>
+    <ol class="how">
+      <li>影片會先播完一次，找出每下最低的畫面。</li>
+      <li>每張畫面依序點髖、膝、踝，點靠近鏡頭的那條腿。</li>
+      <li>全部點完才顯示程式的答案，免得影響你。</li>
+    </ol>
+  </section>
+  <p class="note"><a href="./">回到深蹲教練</a></p>
+</main>
+<script type="module">
+import {loadLandmarker} from './model.js';
+import {MAX_REPS, PASS_DEG, kneeAngle, cropRect, createFinder, summarise, signed, biasText, verdictText, report} from './check.js';
+
+const LONGEST = 1280; // longest edge of the pictures measured and kept
+const GRAB = 24;      // a press this close to a point (screen pixels) picks it up
+const LENS = 58, LENS_ZOOM = 2.5;
+const YOU = '#d7ff3e', PROGRAM = '#ff9d2e';
+const JOINTS = [
+  {id: 'hip', label: '髖', where: '髖部外側突出的骨頭'},
+  {id: 'knee', label: '膝', where: '膝蓋外側的正中間'},
+  {id: 'ankle', label: '踝', where: '腳踝外側突出的骨頭'},
+];
+const PROBLEMS = {
+  nobody: '影片裡找不到人。請換一支光線亮、從頭到腳都拍到的影片。',
+  'no-stance': '影片開頭找不到站直的畫面。要先側面站直 1 秒不動，從頭到腳都拍到，再開始蹲。',
+  'no-reps': '有看到人，但沒有數到深蹲。每下要蹲下去再站直，影片等站直後再結束。',
+};
+
+const $ = id => document.getElementById(id);
+const clip = $('clip'), work = $('work'), workCtx = work.getContext('2d');
+let job = null; // the video being worked on: {at, url, shots: [{picture, program, joints, taps}], ...}
+let model = null, wake = null;
+
+// ---- Screen ----
+
+function setState(name) {
+  document.body.dataset.state = name;
+  $('intro').hidden = name !== 'idle' && name !== 'result';
+  $('watching').hidden = name !== 'loading' && name !== 'watching';
+  $('marking').hidden = name !== 'marking';
+  $('result').hidden = name !== 'result';
+  $('pick').textContent = name === 'result' ? '換一支影片' : '選影片';
+  $('resume').hidden = true;
+}
+const progress = text => $('progress').textContent = text;
+const fail = text => { $('error').textContent = text; $('error').hidden = !text; };
+
+async function stayAwake() { try { wake = await navigator.wakeLock?.request('screen'); } catch {} }
+
+function closeClip() {
+  clip.onloadedmetadata = clip.onerror = clip.onended = null;
+  clip.removeAttribute('src'); clip.load();
+  if (job?.url) URL.revokeObjectURL(job.url);
+  work.width = work.height = 0;
+  wake?.release().catch(() => {}); wake = null;
+}
+function drop(text = '') {
+  closeClip(); job = null; setState('idle'); fail(text); scrollTo(0, 0);
+}
+
+// ---- Watching the video ----
+
+async function open(file) {
+  fail(''); setState('loading'); progress('打開影片'); scrollTo(0, 0);
+  const j = job = {at: new Date().toLocaleString('zh-TW'), url: URL.createObjectURL(file), shots: [], now: 0};
+  const unreadable = () => { if (job === j) drop('這支影片打不開。請換一支，或在「照片」裡重新存一次再選。'); };
+  try {
+    await new Promise((ok, bad) => { clip.onloadedmetadata = ok; clip.onerror = bad; clip.src = j.url; clip.load(); });
+  } catch { return unreadable(); }
+  if (job !== j) return;
+  if (!clip.videoWidth) return unreadable();
+  clip.onerror = unreadable;
+  stayAwake();
+  let landmarker;
+  try { landmarker = await (model ??= loadLandmarker(progress, () => { model = null; if (['loading', 'watching'].includes(document.body.dataset.state)) drop('辨識中斷了，請再選一次影片。'); })); }
+  catch (e) { model = null; if (job === j) drop(`模型載入失敗：${e?.message || e}`); return; }
+  if (job === j) watch(j, landmarker);
+}
+
+// iPhone may refuse to play until the next tap, for example in Low Power Mode or after coming back to the page.
+const play = () => clip.play().catch(() => { if (document.body.dataset.state === 'watching') $('resume').hidden = false; });
+const nextPicture = cb => clip.requestVideoFrameCallback ? clip.requestVideoFrameCallback(cb) : requestAnimationFrame(cb);
+
+function watch(j, landmarker) {
+  const scale = Math.min(1, LONGEST / Math.max(clip.videoWidth, clip.videoHeight));
+  work.width = Math.round(clip.videoWidth * scale); work.height = Math.round(clip.videoHeight * scale);
+  const finder = createFinder(work.width / work.height), blank = () => Object.assign(document.createElement('canvas'), {width: work.width, height: work.height});
+  let copy = blank(), lastTime = -1;
+  j.sec = clip.duration;
+  const done = () => {
+    if (job !== j || document.body.dataset.state !== 'watching') return;
+    const problem = finder.problem();
+    if (problem) return drop(PROBLEMS[problem]);
+    closeClip(); setState('marking'); showShot();
+  };
+  const step = () => {
+    if (job !== j || document.body.dataset.state !== 'watching') return;
+    nextPicture(step);
+    const t = clip.currentTime;
+    if (t === lastTime) return;
+    lastTime = t;
+    workCtx.drawImage(clip, 0, 0, work.width, work.height);
+    let points;
+    try { points = landmarker.detectForVideo(work, performance.now()).landmarks[0] ?? null; } catch (e) { return drop(`辨識出錯：${e?.message || e}`); }
+    const act = finder.push(t, points);
+    if (act === 'keep') copy.getContext('2d').drawImage(work, 0, 0);
+    if (act === 'rep') {
+      const {kneeDeg, joints} = finder.reps.at(-1), px = q => ({x: q.x * work.height, y: q.y * work.height});
+      j.shots.push({picture: copy, program: kneeDeg, joints: Object.fromEntries(Object.entries(joints).map(([k, q]) => [k, px(q)])), taps: []});
+      copy = blank();
+    }
+    progress(`正在看影片 ${Math.min(100, Math.round(t / j.sec * 100))}%，看到 ${j.shots.length} 下`);
+    if (act === 'stop' || j.shots.length === MAX_REPS) done();
+  };
+  setState('watching'); clip.onended = done;
+  nextPicture(step); play();
+}
+clip.onplaying = () => $('resume').hidden = true;
+clip.onpause = () => { if (document.body.dataset.state === 'watching' && !clip.ended && !document.hidden) $('resume').hidden = false; };
+document.addEventListener('visibilitychange', () => {
+  if (document.body.dataset.state !== 'watching') return;
+  if (document.hidden) clip.pause(); else { play(); stayAwake(); }
+});
+
+// ---- Pictures ----
+
+// Draws the leg part of a picture to fill the canvas. Returns how to get from picture to screen pixels and back.
+function paint(canvas, shot) {
+  const width = canvas.clientWidth, height = canvas.clientHeight, dpr = devicePixelRatio || 1, ctx = canvas.getContext('2d');
+  canvas.width = Math.round(width * dpr); canvas.height = Math.round(height * dpr); ctx.scale(dpr, dpr);
+  const r = cropRect(Object.values(shot.joints), shot.picture.width, shot.picture.height, width / height);
+  const zoom = Math.min(width / r.w, height / r.h), left = (width - r.w * zoom) / 2, top = (height - r.h * zoom) / 2;
+  ctx.drawImage(shot.picture, r.x, r.y, r.w, r.h, left, top, r.w * zoom, r.h * zoom);
+  const clamp = (v, low, high) => Math.min(Math.max(v, low), high);
+  return {ctx, width, height, zoom,
+    toScreen: p => ({x: left + (p.x - r.x) * zoom, y: top + (p.y - r.y) * zoom}),
+    toPicture: p => ({x: clamp(r.x + (p.x - left) / zoom, r.x, r.x + r.w), y: clamp(r.y + (p.y - top) / zoom, r.y, r.y + r.h)})};
+}
+function drawLeg({ctx, toScreen}, points, color, labels) {
+  const at = points.map(toScreen), ring = (p, radius, width, style) => { ctx.lineWidth = width; ctx.strokeStyle = style; ctx.beginPath(); ctx.arc(p.x, p.y, radius, 0, 7); ctx.stroke(); };
+  ctx.lineCap = ctx.lineJoin = 'round';
+  for (const [width, style] of [[5, '#000a'], [2.5, color]]) { ctx.lineWidth = width; ctx.strokeStyle = style; ctx.beginPath(); at.forEach(p => ctx.lineTo(p.x, p.y)); ctx.stroke(); }
+  for (const p of at) { ring(p, 9, 6, '#000a'); ring(p, 9, 3, color); }
+  if (!labels) return;
+  ctx.font = '700 17px -apple-system,"PingFang TC","Noto Sans TC",sans-serif'; ctx.textBaseline = 'middle';
+  at.forEach((p, i) => { ctx.lineWidth = 4; ctx.strokeStyle = '#000'; ctx.strokeText(JOINTS[i].label, p.x + 17, p.y); ctx.fillStyle = color; ctx.fillText(JOINTS[i].label, p.x + 17, p.y); });
+}
+
+// ---- Tapping ----
+
+let press = null; // {id, index, added, from, off, lensLeft} while a finger is down
+let screen = null;
+
+function showShot() {
+  const {shots, now} = job, {taps} = shots[now], joint = JOINTS[press ? press.index : taps.length];
+  $('which').textContent = `第 ${now + 1} 下，共 ${shots.length} 下`;
+  $('joint').textContent = joint ? `點靠近鏡頭的「${joint.label}」` : '三個點都點好了';
+  $('where').textContent = joint ? joint.where : '圓圈可以按住拖動';
+  $('next').textContent = now === shots.length - 1 ? '看結果' : '下一下';
+  $('next').disabled = taps.length < 3 || !!press;
+  $('undo').disabled = !taps.length && !now;
+  drawTap();
+}
+function drawTap() {
+  const shot = job.shots[job.now];
+  screen = paint($('tap'), shot);
+  drawLeg(screen, shot.taps, YOU, true);
+  if (press) drawLens(shot.picture, shot.taps[press.index]);
+}
+// The spot under the finger, enlarged, in the corner away from the finger.
+function drawLens(picture, point) {
+  const {ctx, width, zoom, toScreen} = screen, at = toScreen(point), reach = LENS * 2 + 44;
+  if (at.y < reach && (press.lensLeft ? at.x < reach : at.x > width - reach)) press.lensLeft = !press.lensLeft;
+  const x = press.lensLeft ? LENS + 10 : width - LENS - 10, y = LENS + 10, half = LENS / (zoom * LENS_ZOOM);
+  ctx.save(); ctx.beginPath(); ctx.arc(x, y, LENS, 0, 7); ctx.fillStyle = '#000'; ctx.fill(); ctx.save(); ctx.clip();
+  ctx.drawImage(picture, point.x - half, point.y - half, half * 2, half * 2, x - LENS, y - LENS, LENS * 2, LENS * 2);
+  for (const [w, style] of [[3, '#000a'], [1.5, YOU]]) {
+    ctx.lineWidth = w; ctx.strokeStyle = style; ctx.beginPath();
+    for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { ctx.moveTo(x + dx * 5, y + dy * 5); ctx.lineTo(x + dx * 22, y + dy * 22); }
+    ctx.stroke();
+  }
+  ctx.restore(); ctx.lineWidth = 3; ctx.strokeStyle = '#fff'; ctx.beginPath(); ctx.arc(x, y, LENS, 0, 7); ctx.stroke(); ctx.restore();
+}
+
+const spot = e => { const box = $('tap').getBoundingClientRect(); return {x: e.clientX - box.left, y: e.clientY - box.top}; };
+$('tap').onpointerdown = e => {
+  if (press || !job) return;
+  const {taps} = job.shots[job.now], at = spot(e);
+  const far = taps.map(p => { const q = screen.toScreen(p); return Math.hypot(q.x - at.x, q.y - at.y); });
+  let index = far.indexOf(Math.min(...far)), off = {x: 0, y: 0};
+  const added = !(far[index] <= GRAB);
+  if (added) {
+    if (taps.length === 3) return;
+    index = taps.push(screen.toPicture(at)) - 1;
+  } else { const q = screen.toScreen(taps[index]); off = {x: q.x - at.x, y: q.y - at.y}; }
+  press = {id: e.pointerId, index, added, from: {...taps[index]}, off, lensLeft: at.x > screen.width / 2};
+  try { $('tap').setPointerCapture(e.pointerId); } catch {}
+  showShot();
+};
+$('tap').onpointermove = e => {
+  if (press?.id !== e.pointerId) return;
+  const at = spot(e);
+  job.shots[job.now].taps[press.index] = screen.toPicture({x: at.x + press.off.x, y: at.y + press.off.y});
+  drawTap();
+};
+$('tap').onpointerup = e => { if (press?.id === e.pointerId) { press = null; showShot(); } };
+$('tap').onpointercancel = e => {
+  if (press?.id !== e.pointerId) return;
+  const {taps} = job.shots[job.now];
+  if (press.added) taps.pop(); else taps[press.index] = press.from;
+  press = null; showShot();
+};
+$('undo').onclick = () => {
+  if (press) return;
+  const {taps} = job.shots[job.now];
+  if (taps.length) taps.pop(); else job.now--;
+  showShot();
+};
+$('next').onclick = () => {
+  if (++job.now < job.shots.length) return showShot();
+  job.summary = summarise(job.shots.map(s => ({manual: kneeAngle(...s.taps), program: s.program})));
+  setState('result'); showResult(); $('result').scrollIntoView();
+};
+$('quit').onclick = () => { if (confirm('放棄已經點好的位置？')) drop(); };
+
+// ---- Result ----
+
+function showResult() {
+  const {summary} = job;
+  $('headline').textContent = `平均差 ${summary.meanAbs.toFixed(1)}°`;
+  $('verdict').textContent = `${verdictText(summary)}。`; $('bias').textContent = `${biasText(summary)}。`;
+  $('copied').textContent = '';
+  $('rows').replaceChildren(...summary.rows.map((r, i) => {
+    const li = document.createElement('li'), button = document.createElement('button');
+    const cell = (tag, text, cls = '') => Object.assign(document.createElement(tag), {textContent: text, className: cls});
+    button.append(cell('b', i + 1), cell('span', `你 ${r.manual}°`), cell('span', `程式 ${r.program}°`), cell('span', `差 ${signed(r.diff)}°`, Math.abs(r.diff) > PASS_DEG ? 'off' : ''));
+    button.onclick = () => { look(i); $('look').scrollIntoView({block: 'nearest'}); };
+    li.append(button); return li;
+  }));
+  look(0);
+}
+function look(i) {
+  job.now = i;
+  [...$('rows').querySelectorAll('button')].forEach((b, k) => b.setAttribute('aria-pressed', k === i));
+  const shot = job.shots[i], view = paint($('both'), shot);
+  drawLeg(view, JOINTS.map(j => shot.joints[j.id]), PROGRAM);
+  drawLeg(view, shot.taps, YOU);
+}
+
+const resized = new ResizeObserver(() => {
+  const state = document.body.dataset.state;
+  if (state === 'marking') drawTap(); else if (state === 'result') look(job.now);
+});
+resized.observe($('tap')); resized.observe($('both'));
+
+$('pick').onclick = () => $('file').click();
+$('file').onchange = () => { const file = $('file').files[0]; $('file').value = ''; if (file) open(file); };
+$('cancel').onclick = () => drop();
+$('resume').onclick = play;
+$('copy').onclick = async () => {
+  try { await navigator.clipboard.writeText(report(job)); $('copied').textContent = '已複製'; } catch { $('copied').textContent = '複製失敗，請再按一次'; }
+};
+</script>
+</body>
+</html>

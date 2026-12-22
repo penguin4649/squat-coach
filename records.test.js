@@ -19,7 +19,8 @@ test('saving a set again after another rep replaces it, and sets stay newest fir
   let store = withSet(withSet(emptyStore(), set(2, [rep(1)])), set(1, [rep(1)]));
   store = withSet(store, set(1, [rep(1), rep(2)]));
   assert.deepEqual(store.sets.map(s => [s.id, s.reps.length]), [[2, 1], [1, 2]]);
-  assert.deepEqual(withoutSet(store, 2).sets.map(s => s.id), [1]);
+  const left = withoutSet({...store, baseline: {id: 2}}, 2);
+  assert.deepEqual([left.sets.map(s => s.id), left.baseline], [[1], {id: 2}]);
 });
 test('only the newest 200 sets are kept', () => {
   let store = emptyStore();
@@ -43,6 +44,8 @@ test('the report has a line per rep and the thigh trace', () => {
   assert.match(lines.find(l => l.startsWith('1. ')), /OK.*膝角 70°.*腳跟 3\.0%/);
   assert.equal(lines.find(l => l.startsWith('2. ')), '2. 無法判斷｜');
   assert.match(lines.at(-1), /87 40 x$/);
+  assert.match(lines[2], /沒有個人基準/);
+  assert.match(report({...set(1, [rep(1)]), settings: makeSettings(10, baselineFrom(set(1, five)))}).split('\n')[2], /用個人基準/);
 });
 test('the text for Claude carries the 10 newest sets as numbers and forbids guessing', () => {
   const sets = Array.from({length: 12}, (_, i) => set(1e12 - i * 1e8, [rep(1, {depthDeg: 14.26, flags: ['shallow']}), unclear(2)]));
