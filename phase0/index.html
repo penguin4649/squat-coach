@@ -104,8 +104,8 @@ pre{margin:0 0 12px;padding:14px;border:1px solid var(--line);border-radius:8px;
 <script type="module">
 const $ = id => document.getElementById(id);
 const GOAL_SEC = 300, MIN_FPS = 20, STALL_MS = 500, KEEP_RATIO = 0.9, STORE = 'squat-phase0';
-const WASM = {path: 'lib/vision_wasm_internal.wasm', size: 14936533};
-const MODELS = {full: {path: 'lib/pose_full.task', size: 9398198}, lite: {path: 'lib/pose_lite.task', size: 5777746}};
+const WASM = {path: '../lib/vision_wasm_internal.wasm', size: 14936533};
+const MODELS = {full: {path: '../lib/pose_full.task', size: 9398198}, lite: {path: '../lib/pose_lite.task', size: 5777746}};
 const cam = $('cam'), view = $('view'), ctx = view.getContext('2d');
 
 // One record per test. Everything on screen and in the report is derived from it.
@@ -237,13 +237,13 @@ async function modelBytes(name) {
 
 async function loadModel() {
   if (landmarker && loadedModel === run.model) { run.engine = `${landmarker.engine}，沿用上次載入的`; return; }
-  const {PoseLandmarker} = await import('./lib/vision_bundle.mjs');
+  const {PoseLandmarker} = await import('../lib/vision_bundle.mjs');
   const wasmBlob = await download(WASM, '執行檔');
   const model = await modelBytes(run.model);
   $('progress').textContent = '啟動模型，約需幾秒';
   const blobUrl = URL.createObjectURL(wasmBlob);
   const wasmBinaryPath = await fetch(blobUrl).then(() => blobUrl, () => WASM.path); // some hosts forbid fetching blob: addresses
-  const make = delegate => PoseLandmarker.createFromOptions({wasmLoaderPath: 'lib/vision_wasm_internal.js', wasmBinaryPath},
+  const make = delegate => PoseLandmarker.createFromOptions({wasmLoaderPath: '../lib/vision_wasm_internal.js', wasmBinaryPath},
     {baseOptions: {modelAssetBuffer: model.slice(), delegate}, runningMode: 'VIDEO', numPoses: 1});
   landmarker?.close(); landmarker = null;
   try { landmarker = await make('GPU'); run.engine = 'GPU'; }
