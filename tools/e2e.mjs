@@ -29,19 +29,33 @@ await page.addInitScript(() => {
 });
 await page.goto(`http://127.0.0.1:${server.address().port}/`);
 await page.screenshot({path: join(shots, '1-start.png'), fullPage: true});
-await page.click('#start');
-const seen = new Set(), began = Date.now();
-for (;;) {
-  const state = await page.evaluate(() => document.body.dataset.state);
-  const count = await page.textContent('#big');
-  if (!seen.has(state + count) && !['idle', 'loading'].includes(state)) { seen.add(state + count); await page.screenshot({path: join(shots, `2-${String(seen.size).padStart(2, '0')}-${state}.png`)}); }
-  if (state === 'idle') break;
-  if (Date.now() - began > stopAfter * 1000) { await page.click('#stop'); break; }
-  await page.waitForTimeout(150);
+const text = id => page.textContent(id);
+async function doSet(name) {
+  await page.click('#start');
+  const seen = new Set(), began = Date.now();
+  for (;;) {
+    const state = await page.evaluate(() => document.body.dataset.state), count = await text('#big');
+    if (!seen.has(state + count) && !['idle', 'loading'].includes(state)) { seen.add(state + count); await page.screenshot({path: join(shots, `${name}-${String(seen.size).padStart(2, '0')}-${state}.png`)}); }
+    if (state === 'idle') break;
+    if (Date.now() - began > stopAfter * 1000) { await page.click('#stop'); break; }
+    await page.waitForTimeout(150);
+  }
+  await page.waitForTimeout(300);
+  await page.screenshot({path: join(shots, `${name}-result.png`), fullPage: true});
+  console.log(`${name} spoken:`, (await page.evaluate(() => window.spoken.splice(0))).join('｜'));
+  if (!await page.isVisible('#copy')) return false;
+  await page.click('#copy'); await page.waitForFunction(() => document.querySelector('#status').textContent === '已複製');
+  console.log(await page.evaluate(() => navigator.clipboard.readText()));
+  return true;
 }
-await page.waitForTimeout(300);
-await page.screenshot({path: join(shots, '3-result.png'), fullPage: true});
-console.log('spoken:', (await page.evaluate(() => window.spoken)).join('｜'));
-if (await page.isVisible('#result')) { await page.click('#copy'); await page.waitForTimeout(100); console.log(await page.evaluate(() => navigator.clipboard.readText())); }
+if (await doSet('set1') && await page.isVisible('#learn')) {
+  await page.click('#learn');
+  await page.reload();
+  console.log('after reload:', await text('#headline'), '/', await text('#baseline'), '/ sets saved:', await page.locator('#sets li').count());
+  await doSet('set2');
+  await page.click('#claude'); await page.waitForTimeout(100);
+  console.log(await page.evaluate(() => navigator.clipboard.readText()));
+  console.log('sets saved:', await page.locator('#sets li').count());
+}
 console.log('error shown:', await page.textContent('#error') || 'none', '\npage errors:', problems, '\nrequests to other sites:', outside);
 await browser.close(); server.close();

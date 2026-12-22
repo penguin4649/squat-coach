@@ -91,14 +91,14 @@ export const makeSettings = (depthLimitDeg = 10, baseline = null) => ({
   depthLimitDeg,
   leanLimitDeg: baseline ? baseline.trunkLeanDeg + 10 : 50,
   heelLimitPct: baseline ? baseline.heelLiftPct + 5 : 15,
-  balanceRef: baseline?.balanceMidPct ?? null, // null: use the reading from standing still
+  balanceRef: baseline?.balancePct ?? null, // null: use the reading from standing still
 });
 export const offBalance = (pct, ref) => (pct < BALANCE_OK[0] || pct > BALANCE_OK[1]) && Math.abs(pct - ref) > BALANCE_SHIFT;
 
 // Order is priority: only the first new one is spoken.
 export const RULES = [
   {id: 'heel', label: '腳跟離地', say: '腳跟踩穩', broken: (r, s) => r.heelLiftPct > s.heelLimitPct},
-  {id: 'balance', label: '重心偏掉', say: '重心回到腳掌中間', broken: (r, s) => offBalance(r.balancePct, s.balanceRef)},
+  {id: 'balance', label: '重心偏掉', say: '重心回到腳掌中間', broken: (r, s) => offBalance(r.balanceFarPct, s.balanceRef)},
   {id: 'hips-first', label: '屁股先翹', say: '髖和胸一起起來', broken: r => r.hipsFirstDeg > 10},
   {id: 'forward', label: '前傾太多', say: '胸口抬高', broken: (r, s) => r.trunkLeanDeg > s.leanLimitDeg},
   {id: 'shallow', label: '蹲不夠深', say: '再蹲低一點', broken: (r, s) => r.depthDeg > s.depthLimitDeg},
@@ -113,7 +113,7 @@ const usable = reps => reps.filter(r => r.clear && !r.flags.some(id => ['hips-fi
 export function makeBaseline(reps) {
   const good = usable(reps);
   if (good.length < BASELINE_MIN_REPS) return null;
-  return Object.fromEntries(['depthDeg', 'kneeDeg', 'trunkLeanDeg', 'heelLiftPct', 'balanceMidPct', 'downSec', 'upSec'].map(k => [k, median(good.map(r => r[k]))]));
+  return Object.fromEntries(['depthDeg', 'kneeDeg', 'trunkLeanDeg', 'heelLiftPct', 'balancePct', 'downSec', 'upSec'].map(k => [k, median(good.map(r => r[k]))]));
 }
 
 // The highest value kept up for `sec` seconds, so one bad picture cannot set it.
@@ -156,8 +156,8 @@ function judge(all, stance, settings, n) {
     trunkLeanDeg: held(f, x => x.leanDeg, HOLD),
     hipsFirstDeg: Math.max(0, held(firstThird, x => x.leanDeg, 0.1) - bottomLean),
     heelLiftPct: held(f, x => (x.heelRise - stance.heelRise) * 100, HOLD),
-    balancePct: forward - balanceRef > balanceRef - back ? forward : back, // whichever strays further
-    balanceMidPct: median(f.filter(x => down(x) > 0.5).map(x => x.balancePct)),
+    balanceFarPct: forward - balanceRef > balanceRef - back ? forward : back, // the reading that strayed furthest
+    balancePct: median(f.filter(x => down(x) > 0.5).map(x => x.balancePct)),
   };
   rep.flags = RULES.filter(r => r.broken(rep, {...settings, balanceRef})).map(r => r.id);
   return rep;

@@ -81,6 +81,10 @@ for (const [id, change] of Object.entries(faults)) test(`catches "${id}" on ever
   assert.equal(flagged(reps, id), 10, JSON.stringify(reps[0]));
 });
 
+test('the balance reading shown does not depend on having a baseline', () => {
+  const plain = run(times(5, () => rep())), based = run(times(5, () => rep()), {settings: makeSettings(10, makeBaseline(plain))});
+  based.forEach((r, i) => assert.ok(Math.abs(r.balancePct - plain[i].balancePct) < 3, `${plain[i].balancePct} became ${r.balancePct}`));
+});
 test('depth target can be changed', () => {
   const half = () => run(rep({bottom: {thigh: 25, shin: 63, lean: 38}}), {settings: makeSettings(30)});
   assert.equal(flagged(half(), 'shallow'), 0);
