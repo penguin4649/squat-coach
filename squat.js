@@ -15,7 +15,8 @@ const SEGMENTS = [
 ];
 
 const STANDING_MARGIN = 15; // thigh within this of its standing angle counts as standing again
-const REP_THIGH = 60;       // thigh must drop below this for a dip to count as a rep
+const REP_THIGH = 60;       // thigh must stay below this for HOLD seconds for a dip to count as a rep
+const HOLD = 0.2;
 const MIN_VISIBILITY = 0.5;
 
 const deg = rad => rad * 180 / Math.PI;
@@ -38,9 +39,12 @@ export function measure(points, aspect, side) {
     com.x += weight * (j[a].x + (j[b].x - j[a].x) * along);
     com.y += weight * (j[a].y + (j[b].y - j[a].y) * along);
   }
+  const thigh = Math.atan2(j.hip.y - j.knee.y, j.hip.x - j.knee.x), shin = Math.atan2(j.ankle.y - j.knee.y, j.ankle.x - j.knee.x);
+  const knee = Math.abs(deg(thigh - shin));
   return {
     seen: KEY_JOINTS.every(n => j[n].v >= MIN_VISIBILITY && j[n].y < 1 && j[n].x > 0 && j[n].x < aspect),
     thighDeg: deg(Math.atan2(j.knee.y - j.hip.y, Math.abs(j.knee.x - j.hip.x))), // 90 standing, 0 parallel, negative below
+    kneeDeg: Math.min(knee, 360 - knee), // 180 straight
     leanDeg: deg(Math.atan2((j.shoulder.x - j.hip.x) * facing, j.hip.y - j.shoulder.y)),
     heelRise: (j.toe.y - j.heel.y) / shank,
     balancePct: (com.x - j.heel.x) / (j.toe.x - j.heel.x) * 100, // 0 heel, 100 toe
@@ -71,17 +75,30 @@ export function checkSetup(points, aspect, env) {
   return SETUP_CHECKS.map(c => ({...c, ok: c.ok({points, m, widthRatio, env})}));
 }
 
-export const makeBaseline = frames => ({thighDeg: median(frames.map(f => f.thighDeg)), heelRise: median(frames.map(f => f.heelRise))});
+// How this person measures while standing still.
+export const makeStance = frames => Object.fromEntries(['thighDeg', 'heelRise', 'balancePct'].map(k => [k, median(frames.map(f => f[k]))]));
 
 // ---- Judging ----
 
-// Starting values from PLAN.md section 5, to be tuned in phase 2. Order is priority: only the first new one is spoken.
-// A real, steady squat already read 31% at one point, so the plan's 30-70 would raise false alarms.
-export const BALANCE_OK = [20, 80];
-export const DEFAULT_SETTINGS = {depthLimitDeg: 10, leanLimitDeg: 50};
+// Starting values from PLAN.md section 5, to be tuned in phase 2.
+// The model's points sit a little off in a way that differs per person and camera spot, so where it can,
+// a rule compares with the person's own good set (the baseline) instead of one number for everybody.
+// Heel: on real people with the shoe flat, the reading still climbed by up to 14%. A real lift adds to whatever that person's reading is.
+// Balance: standing still reads anywhere from 15% to 67%, so a reading must also be far from the person's own.
+const BALANCE_OK = [20, 80], BALANCE_SHIFT = 25;
+export const BASELINE_MIN_REPS = 5;
+export const makeSettings = (depthLimitDeg = 10, baseline = null) => ({
+  depthLimitDeg,
+  leanLimitDeg: baseline ? baseline.trunkLeanDeg + 10 : 50,
+  heelLimitPct: baseline ? baseline.heelLiftPct + 5 : 15,
+  balanceRef: baseline?.balanceMidPct ?? null, // null: use the reading from standing still
+});
+export const offBalance = (pct, ref) => (pct < BALANCE_OK[0] || pct > BALANCE_OK[1]) && Math.abs(pct - ref) > BALANCE_SHIFT;
+
+// Order is priority: only the first new one is spoken.
 export const RULES = [
-  {id: 'heel', label: '腳跟離地', say: '腳跟踩穩', broken: r => r.heelLiftPct > 5},
-  {id: 'balance', label: '重心偏掉', say: '重心回到腳掌中間', broken: r => r.balancePct < BALANCE_OK[0] || r.balancePct > BALANCE_OK[1]},
+  {id: 'heel', label: '腳跟離地', say: '腳跟踩穩', broken: (r, s) => r.heelLiftPct > s.heelLimitPct},
+  {id: 'balance', label: '重心偏掉', say: '重心回到腳掌中間', broken: (r, s) => offBalance(r.balancePct, s.balanceRef)},
   {id: 'hips-first', label: '屁股先翹', say: '髖和胸一起起來', broken: r => r.hipsFirstDeg > 10},
   {id: 'forward', label: '前傾太多', say: '胸口抬高', broken: (r, s) => r.trunkLeanDeg > s.leanLimitDeg},
   {id: 'shallow', label: '蹲不夠深', say: '再蹲低一點', broken: (r, s) => r.depthDeg > s.depthLimitDeg},
@@ -89,6 +106,15 @@ export const RULES = [
 ];
 const UNCLEAR = {id: 'unclear', label: '無法判斷', say: '這下看不清楚'};
 export const ruleById = id => [...RULES, UNCLEAR].find(r => r.id === id);
+
+// Reps good enough to learn from. Lean, heel and balance are what a baseline corrects, so those flags do not disqualify a rep.
+const usable = reps => reps.filter(r => r.clear && !r.flags.some(id => ['hips-first', 'shallow', 'fast'].includes(id)));
+// The typical rep of a set the person calls good, or null when it has too few usable reps.
+export function makeBaseline(reps) {
+  const good = usable(reps);
+  if (good.length < BASELINE_MIN_REPS) return null;
+  return Object.fromEntries(['depthDeg', 'kneeDeg', 'trunkLeanDeg', 'heelLiftPct', 'balanceMidPct', 'downSec', 'upSec'].map(k => [k, median(good.map(r => r[k]))]));
+}
 
 // The highest value kept up for `sec` seconds, so one bad picture cannot set it.
 function held(frames, value, sec) {
@@ -104,14 +130,14 @@ function held(frames, value, sec) {
   return best;
 }
 
-function judge(all, base, settings, n) {
+function judge(all, stance, settings, n) {
   const f = all.filter(x => x.seen);
   const gap = Math.max(...f.slice(1).map((x, i) => x.t - f[i].t));
   if (f.length < all.length * 0.8 || gap > 0.3) return {n, clear: false, flags: ['unclear']};
 
   const depthDeg = -held(f, x => -x.thighDeg, 0.1);
   // How far down, 0 standing to 1 at the bottom.
-  const down = x => (base.thighDeg - x.thighDeg) / (base.thighDeg - depthDeg);
+  const down = x => (stance.thighDeg - x.thighDeg) / (stance.thighDeg - depthDeg);
   // Time the 20%-80% stretch, where the thigh moves clearly, then scale up: for a smooth move that stretch is 41% of the time.
   const low = f.findIndex(x => down(x) >= 0.8), left = f.slice(0, low).findLastIndex(x => down(x) <= 0.2);
   const rise = f.findLastIndex(x => down(x) >= 0.8), top = f.findIndex((x, i) => i > rise && down(x) <= 0.2);
@@ -122,37 +148,37 @@ function judge(all, base, settings, n) {
   const bottom = f.filter(x => down(x) >= 0.97), leave = bottom.at(-1).t;
   const bottomLean = median(bottom.map(x => x.leanDeg));
   const firstThird = f.filter(x => x.t >= leave && x.t <= leave + (f.at(-1).t - leave) / 3 + 0.1);
-  const forward = held(f, x => x.balancePct, 0.2), back = -held(f, x => -x.balancePct, 0.2);
+  const forward = held(f, x => x.balancePct, HOLD), back = -held(f, x => -x.balancePct, HOLD);
+  const balanceRef = settings.balanceRef ?? stance.balancePct;
   const rep = {
     n, clear: true, depthDeg, downSec, upSec,
-    trunkLeanDeg: held(f, x => x.leanDeg, 0.2),
+    kneeDeg: -held(f, x => -x.kneeDeg, 0.1),
+    trunkLeanDeg: held(f, x => x.leanDeg, HOLD),
     hipsFirstDeg: Math.max(0, held(firstThird, x => x.leanDeg, 0.1) - bottomLean),
-    heelLiftPct: Math.max(0, held(f, x => (x.heelRise - base.heelRise) * 100, 0.2)),
-    balancePct: forward - 50 > 50 - back ? forward : back,
+    heelLiftPct: held(f, x => (x.heelRise - stance.heelRise) * 100, HOLD),
+    balancePct: forward - balanceRef > balanceRef - back ? forward : back, // whichever strays further
+    balanceMidPct: median(f.filter(x => down(x) > 0.5).map(x => x.balancePct)),
   };
-  rep.flags = RULES.filter(r => r.broken(rep, settings)).map(r => r.id);
+  rep.flags = RULES.filter(r => r.broken(rep, {...settings, balanceRef})).map(r => r.id);
   return rep;
 }
 
 // push({t, seen, ...measure()}) for every picture; returns the finished rep, or null.
-export function createCounter(base, settings = DEFAULT_SETTINGS) {
-  let frames = [], dipped = false, count = 0, lastSeen = null;
-  const reset = () => { frames = []; dipped = false; };
+export function createCounter(stance, settings = makeSettings()) {
+  let frames = [], count = 0, lastSeen = null;
   return {
     push(f) {
       if (f.seen) lastSeen = f.t;
-      else if (lastSeen === null || f.t - lastSeen > 2) { reset(); return null; } // walked off
+      else if (lastSeen === null || f.t - lastSeen > 2) { frames = []; return null; } // walked off
       frames.push(f);
       if (!f.seen) return null;
-      if (f.thighDeg < REP_THIGH) dipped = true;
-      if (f.thighDeg < base.thighDeg - STANDING_MARGIN) return null;
-      const done = dipped ? frames : null;
+      if (f.thighDeg < stance.thighDeg - STANDING_MARGIN) return null;
+      const done = held(frames.filter(x => x.seen), x => -x.thighDeg, HOLD) > -REP_THIGH ? frames : null;
       frames = done ? [f] : frames.filter(x => x.t > f.t - 0.3);
-      dipped = false;
       if (!done) return null;
       const start = done.find(x => x.seen);
       if (Math.abs(f.heelX - start.heelX) > 0.4 * f.shank) return null; // the foot moved: a step, not a squat
-      return judge(done, base, settings, ++count);
+      return judge(done, stance, settings, ++count);
     },
   };
 }

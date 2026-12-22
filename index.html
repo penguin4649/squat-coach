@@ -6,22 +6,14 @@
 <meta http-equiv="Content-Security-Policy" content="connect-src 'self' blob:">
 <title>深蹲教練</title>
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="style.css">
 <style>
-:root{color-scheme:light dark;--bg:light-dark(#fff,#0d0d0d);--ink:light-dark(#111,#f4f4f4);--soft:light-dark(#595959,#b0b0b0);--line:light-dark(#d4d4d4,#3a3a3a);--go:#d7ff3e;--bad:light-dark(#b3261e,#ff8a80)}
-*{box-sizing:border-box;min-width:0}
-[hidden]{display:none!important}
-body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 -apple-system,"PingFang TC","Noto Sans TC",sans-serif}
 #stage{position:relative;background:#111;color:#fff;display:grid;place-items:center;overflow:hidden}
 #view{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}
 #view.mirror{transform:scaleX(-1)}
 video{position:absolute;width:2px;height:2px;opacity:.01;top:0;left:0}
 #intro{position:relative;padding:32px 20px;max-width:560px;width:100%}
-h1{font-size:36px;line-height:1.1;margin:0 0 10px}h2{font-size:21px;margin:0 0 12px}
 #intro p{margin:0 0 18px}
-button,select{font:inherit;min-height:44px;border-radius:8px;padding:8px 16px}
-button{border:1px solid currentColor;background:none;color:inherit;cursor:pointer}
-button.main{background:var(--go);border-color:var(--go);color:#111;font-weight:700;font-size:19px;min-height:54px;padding-inline:30px}
-button:disabled{opacity:.55}:focus-visible{outline:3px solid #4c8dff;outline-offset:2px}
 #error{color:#ffb4ab;font-weight:600}
 #hud{position:absolute;inset:0;padding:14px 18px;pointer-events:none;text-shadow:0 0 8px #000,0 0 3px #000}
 #stop{position:absolute;top:14px;right:18px;pointer-events:auto;background:#000a;color:#fff}
@@ -32,19 +24,14 @@ button:disabled{opacity:.55}:focus-visible{outline:3px solid #4c8dff;outline-off
 #say{position:absolute;left:0;right:0;bottom:max(18px,env(safe-area-inset-bottom));text-align:center;font-size:clamp(28px,8vmin,64px);line-height:1.15;font-weight:700;padding:0 16px}
 body:is([data-state=setup],[data-state=countdown],[data-state=active]){overflow:hidden}
 body:is([data-state=setup],[data-state=countdown],[data-state=active]) #stage{position:fixed;inset:0;z-index:5}
-main{max-width:760px;margin:auto;padding:26px max(16px,4vw) 48px;display:grid;gap:32px}
 .set{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:14px}
 .set label{display:grid;gap:4px;font-size:15px;color:var(--soft)}
-select{border:1px solid var(--line);background:var(--bg);color:var(--ink);width:100%}
-ol.how{margin:0;padding-left:1.4em}ol.how li{margin-bottom:6px}
 #headline{font-size:28px;line-height:1.25;font-weight:700;margin:0 0 6px}
 #reps{list-style:none;margin:16px 0;padding:0;border-top:1px solid var(--line)}
 #reps li{display:grid;grid-template-columns:2.2em 1fr;gap:10px;padding:12px 0;border-bottom:1px solid var(--line)}
 #reps b{font-size:22px;line-height:1.2;font-variant-numeric:tabular-nums}
 #reps .flags{font-weight:600;color:var(--bad)}#reps .good{color:inherit}#reps .unclear{color:var(--soft)}
 #reps small{display:block;color:var(--soft);font-size:14px}
-.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
-.note{color:var(--soft);font-size:15px;margin:0}.note a{color:inherit}
 </style>
 </head>
 <body data-state="idle">
@@ -88,10 +75,10 @@ ol.how{margin:0;padding-left:1.4em}ol.how li{margin-bottom:6px}
   <p class="note">判斷門檻是起始值，不是醫學或教練標準，只當輔助。會痛就停，找專業人員看。<br><a href="phase0/">手機效能測試</a></p>
 </main>
 <script type="module">
-import {measure, nearSide, checkSetup, makeBaseline, createCounter, pickCue, ruleById, DEFAULT_SETTINGS, BALANCE_OK} from './squat.js';
+import {loadLandmarker} from './model.js';
+import {measure, nearSide, checkSetup, makeStance, createCounter, pickCue, ruleById, makeSettings, offBalance} from './squat.js';
 
 const VERSION = '第 1 階段 v1', STORE = 'squat-coach', LEFT_SEC = 5;
-const FILES = {wasm: {path: 'lib/vision_wasm_internal.wasm', size: 14936533}, model: {path: 'lib/pose_full.task', size: 9398198}};
 const $ = id => document.getElementById(id);
 const cam = $('cam'), view = $('view'), ctx = view.getContext('2d');
 const now = () => performance.now() / 1000;
@@ -170,32 +157,9 @@ async function openCamera(facing) {
 const cameraHelp = e => e?.name === 'NotAllowedError' ? '鏡頭沒有開啟。請在瀏覽器設定裡允許這個網站使用相機，再試一次。'
   : e?.name === 'NotFoundError' ? '找不到鏡頭。' : `鏡頭打不開：${e?.message || e}`;
 
-async function download({path, size}, label) {
-  const res = await fetch(path);
-  if (!res.ok) throw Error(`${label}下載失敗（${res.status}）`);
-  const reader = res.body.getReader(), parts = []; let got = 0;
-  for (;;) {
-    const {done, value} = await reader.read(); if (done) break;
-    parts.push(value); got += value.length;
-    $('progress').textContent = `下載${label} ${one(got / 1e6, 1)}／${one(size / 1e6, 1)} MB`;
-  }
-  return new Blob(parts, {type: 'application/wasm'});
-}
-async function loadModel() {
-  if (landmarker) return;
-  const {PoseLandmarker} = await import('./lib/vision_bundle.mjs');
-  const wasmUrl = URL.createObjectURL(await download(FILES.wasm, '執行檔'));
-  const model = new Uint8Array(await (await download(FILES.model, '模型')).arrayBuffer());
-  $('progress').textContent = '啟動模型，約需幾秒';
-  const make = delegate => PoseLandmarker.createFromOptions({wasmLoaderPath: 'lib/vision_wasm_internal.js', wasmBinaryPath: wasmUrl},
-    {baseOptions: {modelAssetBuffer: model.slice(), delegate}, runningMode: 'VIDEO', numPoses: 1});
-  landmarker = await make('GPU').catch(() => make('CPU'));
-  URL.revokeObjectURL(wasmUrl);
-}
-
 // ---- One set ----
 
-function draw(points, m) {
+function draw(points, m, balanceRef) {
   const w = view.width, h = view.height;
   ctx.drawImage(cam, 0, 0, w, h);
   if (!m) return;
@@ -205,7 +169,7 @@ function draw(points, m) {
   for (const n of ['shoulder', 'hip', 'knee', 'ankle', 'heel', 'toe']) ctx.lineTo(...at(j[n]));
   ctx.stroke();
   // Line of force: from the body's centre of mass straight down to the foot.
-  ctx.strokeStyle = ctx.fillStyle = m.balancePct >= BALANCE_OK[0] && m.balancePct <= BALANCE_OK[1] ? '#d7ff3e' : '#ff6b5e';
+  ctx.strokeStyle = ctx.fillStyle = balanceRef !== null && offBalance(m.balancePct, balanceRef) ? '#ff6b5e' : '#d7ff3e';
   const [x, y] = at(m.com);
   ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x, Math.max(at(j.heel)[1], at(j.toe)[1])); ctx.stroke();
   ctx.beginPath(); ctx.arc(x, y, h / 70, 0, 7); ctx.fill();
@@ -238,8 +202,10 @@ const PHASES = {
     if (standing) s.still.push(f.m);
     const left = 3 - Math.floor(f.t - s.countFrom);
     if (left > 0) { if (left < s.spoken) { s.spoken = left; $('big').textContent = left; speak(String(left)); } return; }
-    const settings = {...DEFAULT_SETTINGS, depthLimitDeg: s.depthLimitDeg};
-    s.counter = createCounter(makeBaseline(s.still), settings);
+    const settings = makeSettings(s.depthLimitDeg);
+    const stance = makeStance(s.still);
+    s.balanceRef = settings.balanceRef ?? stance.balancePct;
+    s.counter = createCounter(stance, settings);
     s.began = s.seenAt = f.t; setState(s.phase = 'active'); speak('開始');
   },
   active(s, f) {
@@ -269,7 +235,7 @@ function loop(s) {
     try { points = landmarker.detectForVideo(cam, performance.now()).landmarks[0]; } catch (e) { fail(`辨識出錯：${e?.message || e}`); return finish('辨識出錯'); }
     const aspect = cam.videoWidth / cam.videoHeight;
     const m = points ? measure(points, aspect, s.side ?? nearSide(points)) : null;
-    draw(points, m);
+    draw(points, m, s.balanceRef);
     PHASES[s.phase](s, {t: now(), points, aspect, m});
   };
   nextFrame(step);
@@ -299,10 +265,10 @@ $('start').onclick = async () => {
   fail(''); setState('loading'); $('progress').textContent = '開啟鏡頭';
   speak('準備'); // iPhone only allows later speech once a tap has started some
   const s = set = {phase: 'setup', at: new Date().toLocaleString('zh-TW'), depthLimitDeg: Number($('depth').value), reason: '頁面關閉', hintAt: -10,
-    sec: 0, pictures: 0, clearPictures: 0, reps: [], trace: [], lastCue: null};
+    sec: 0, pictures: 0, clearPictures: 0, reps: [], trace: [], lastCue: null, balanceRef: null};
   watchTilt();
   try { await openCamera($('facing').value); } catch (e) { set = null; closeCamera(); setState('idle'); return fail(cameraHelp(e)); }
-  try { await loadModel(); } catch (e) { set = null; closeCamera(); setState('idle'); return fail(`模型載入失敗：${e?.message || e}`); }
+  try { landmarker ??= await loadLandmarker(text => $('progress').textContent = text); } catch (e) { set = null; closeCamera(); setState('idle'); return fail(`模型載入失敗：${e?.message || e}`); }
   if (set !== s) return;
   view.className = $('facing').value === 'user' ? 'mirror' : '';
   try { wake = await navigator.wakeLock?.request('screen'); } catch {}

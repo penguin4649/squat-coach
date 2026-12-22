@@ -1,0 +1,14 @@
+:root{color-scheme:light dark;--bg:light-dark(#fff,#0d0d0d);--ink:light-dark(#111,#f4f4f4);--soft:light-dark(#595959,#b0b0b0);--line:light-dark(#d4d4d4,#3a3a3a);--go:#d7ff3e;--bad:light-dark(#b3261e,#ff8a80)}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 -apple-system,"PingFang TC","Noto Sans TC",sans-serif}
+h1{font-size:36px;line-height:1.1;margin:0 0 10px}h2{font-size:21px;margin:0 0 12px}
+button,select{font:inherit;min-height:44px;border-radius:8px;padding:8px 16px}
+button{border:1px solid currentColor;background:none;color:inherit;cursor:pointer}
+button.main{background:var(--go);border-color:var(--go);color:#111;font-weight:700;font-size:19px;min-height:54px;padding-inline:30px}
+button:disabled{opacity:.55}:focus-visible{outline:3px solid #4c8dff;outline-offset:2px}
+main{max-width:760px;margin:auto;padding:26px max(16px,4vw) 48px;display:grid;gap:32px}
+select{border:1px solid var(--line);background:var(--bg);color:var(--ink);width:100%}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.note{color:var(--soft);font-size:15px;margin:0}.note a{color:inherit}
+ol.how{margin:0;padding-left:1.4em}ol.how li{margin-bottom:6px}
