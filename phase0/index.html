@@ -2,6 +2,8 @@
 <html lang="zh-Hant">
 <head>
 <meta charset="utf-8">
+<!-- Lets the page fetch only its own files. MediaPipe otherwise posts usage statistics to Google every minute. -->
+<meta http-equiv="Content-Security-Policy" content="connect-src 'self' blob:">
 <title>深蹲鏡頭測試</title>
 <meta name="claude:search" content="A phone camera test page in Traditional Chinese. The person may first pick a pose model file. It opens the camera, draws a body skeleton over the live picture, and measures for five minutes how many pictures per second the phone can process. It also checks spoken prompts and whether the screen stays on, then gives a text report to copy. Also known as a pose detection benchmark or MediaPipe pose test.">
 <meta name="viewport" content="width=device-width, initial-scale=1">
