@@ -1,0 +1,367 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<title>深蹲鏡頭測試</title>
+<meta name="claude:search" content="A phone camera test page in Traditional Chinese. The person may first pick a pose model file. It opens the camera, draws a body skeleton over the live picture, and measures for five minutes how many pictures per second the phone can process. It also checks spoken prompts and whether the screen stays on, then gives a text report to copy. Also known as a pose detection benchmark or MediaPipe pose test.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#0d0d0d);--ink:light-dark(#111,#f4f4f4);--soft:light-dark(#595959,#b0b0b0);--line:light-dark(#d4d4d4,#3a3a3a);--go:#d7ff3e;--bad:light-dark(#b3261e,#ff8a80)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 -apple-system,"PingFang TC","Noto Sans TC",sans-serif;overflow-x:clip}
+#stage{position:relative;background:#111;color:#fff;min-height:270px;display:grid;place-items:center;overflow:hidden}
+#view{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}
+#view.mirror{transform:scaleX(-1)}
+video{position:absolute;width:2px;height:2px;opacity:.01;top:0;left:0}
+#intro{position:relative;padding:28px 20px;max-width:560px;width:100%}
+h1{font-size:34px;line-height:1.1;margin:0 0 10px}
+h2{font-size:21px;margin:0 0 12px}
+#intro p{margin:0 0 18px}
+button,select{font:inherit;min-height:44px;border-radius:8px;padding:8px 16px}
+button{border:1px solid currentColor;background:none;color:inherit;cursor:pointer}
+button.main{background:var(--go);border-color:var(--go);color:#111;font-weight:700;font-size:19px;min-height:54px;padding-inline:30px}
+button:disabled{opacity:.55}
+:focus-visible{outline:3px solid #4c8dff;outline-offset:2px}
+#hud{position:absolute;inset:0;padding:14px 18px;display:flex;justify-content:space-between;align-items:flex-start;text-shadow:0 0 6px #000;pointer-events:none}
+#hud button{pointer-events:auto;background:#000a;color:#fff}
+#fps{font-size:clamp(56px,17vh,120px);line-height:.95;font-weight:700;font-variant-numeric:tabular-nums}
+#clock{font-size:clamp(22px,6vh,40px);font-variant-numeric:tabular-nums}
+#seen{font-size:18px}
+body[data-state=running]{overflow:hidden}
+body[data-state=running] #stage{position:fixed;inset:0;z-index:5;min-height:0}
+main{max-width:760px;margin:auto;padding:26px max(16px,4vw) 48px;display:grid;gap:32px}
+.set{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:14px}
+.set label{display:grid;gap:4px;font-size:15px;color:var(--soft)}
+select{border:1px solid var(--line);background:var(--bg);color:var(--ink);width:100%}
+ol{margin:0;padding-left:1.4em}li{margin-bottom:6px}
+#checks{list-style:none;padding:0;border-top:1px solid var(--line)}
+#checks li{display:grid;grid-template-columns:5.2em 1fr;gap:10px;padding:12px 0;margin:0;border-bottom:1px solid var(--line)}
+#checks b.pass{background:var(--go);color:#111;justify-self:start;align-self:start;padding:0 8px;border-radius:4px}
+#checks b.fail{color:var(--bad)}#checks b.wait{color:var(--soft);font-weight:400}
+#checks small{display:block;color:var(--soft);font-size:14px}
+a{color:inherit;text-underline-offset:3px}
+#modelFile{position:absolute;opacity:0;width:1px;height:1px}
+.pick{display:inline-grid;place-items:center;min-height:44px;padding:8px 16px;border:1px solid currentColor;border-radius:8px;cursor:pointer}
+#modelFile:focus-visible{outline:none}.row:has(#modelFile:focus-visible) .pick{outline:3px solid #4c8dff;outline-offset:2px}
+pre{margin:0 0 12px;padding:14px;border:1px solid var(--line);border-radius:8px;white-space:pre-wrap;overflow-wrap:anywhere;font:14px/1.5 ui-monospace,Menlo,monospace;-webkit-user-select:text;user-select:text}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+#error{color:#ffb4ab;font-weight:600}
+</style>
+</head>
+<body data-state="idle">
+<section id="stage">
+  <video id="cam" playsinline muted autoplay></video>
+  <canvas id="view"></canvas>
+  <div id="intro">
+    <h1>深蹲鏡頭測試</h1>
+    <p>確認這支手機能不能開鏡頭、畫出骨架，並連續跑 5 分鐘。影像只在手機上處理，不上傳、不錄影。先看下面 4 個準備步驟。</p>
+    <p id="error" role="alert" hidden></p>
+    <button class="main" id="start">開始測試</button>
+    <p id="progress" role="status" style="margin:14px 0 0"></p>
+  </div>
+  <div id="hud" hidden>
+    <div><div id="fps">–</div><div>張／秒</div><div id="clock">0:00</div><div id="seen"></div></div>
+    <button id="stop">結束</button>
+  </div>
+</section>
+<main>
+  <section id="bring" hidden>
+    <h2>先準備模型檔，只要一次</h2>
+    <ol>
+      <li><a id="modelLink" href="https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_full/float16/1/pose_landmarker_full.task">從 Google 下載模型</a>，存到「檔案」。</li>
+      <li>回到這一頁，選剛下載的檔案。它只留在這支手機，不會上傳。</li>
+    </ol>
+    <p class="row"><label class="pick" for="modelFile">選擇模型檔</label><input id="modelFile" type="file"><span id="modelStatus" role="status"></span></p>
+  </section>
+  <section id="before">
+    <h2>開始前</h2>
+    <ol>
+      <li>用 Safari 開這一頁。Claude App 裡開不了鏡頭。</li>
+      <li>關掉靜音模式，音量調大。</li>
+      <li>「設定 → 螢幕顯示與亮度 → 自動鎖定」選 4 分鐘以內，不要選「永不」。</li>
+      <li>手機橫放架穩，全身入鏡。開始後 5 分鐘不要碰螢幕。</li>
+    </ol>
+  </section>
+  <section class="set" aria-label="測試設定">
+    <label>鏡頭<select id="facing"><option value="user">前鏡頭（看得到畫面）</option><option value="environment">後鏡頭</option></select></label>
+    <label>模型<select id="model"><option value="full">full，較準（9 MB）</option><option value="lite">lite，較快（6 MB）</option></select></label>
+  </section>
+  <section>
+    <h2>過關條件</h2>
+    <ul id="checks"></ul>
+    <div class="row" id="heard" hidden><span>測試中有聽到「測試進行中」嗎？</span><button data-heard="yes">有聽到</button><button data-heard="no">沒聽到</button></div>
+  </section>
+  <section id="result" hidden>
+    <h2>測試報告</h2>
+    <pre id="report"></pre>
+    <div class="row"><button id="copy">複製報告</button><span id="copied" role="status"></span></div>
+  </section>
+</main>
+<script type="module">
+const $ = id => document.getElementById(id);
+const GOAL_SEC = 300, MIN_FPS = 20, KEEP_RATIO = 0.9, STORE = 'squat-phase0';
+const WASM = {path: 'lib/vision_wasm_internal.wasm', size: 14936533};
+const MODELS = {full: {path: 'lib/pose_full.task', size: 9398198}, lite: {path: 'lib/pose_lite.task', size: 5777746}};
+const cam = $('cam'), view = $('view'), ctx = view.getContext('2d');
+
+// One record per test. Everything on screen and in the report is derived from it.
+const newRun = () => ({
+  at: new Date().toLocaleString('zh-TW'), ended: false, facing: $('facing').value, model: $('model').value,
+  camera: null, cameraError: null, engine: null, loadSec: null, loadError: null, gpuError: null,
+  frames: [], camFps: 0, people: 0, total: 0, ms: [], sec: 0,
+  hidden: 0, stillMax: 0, wakeLock: '未使用', spoken: '未測', heard: null, stopReason: null,
+});
+let run = null, landmarker = null, loadedModel = null, stream = null, wake = null, last = null;
+
+const mean = a => a.length ? a.reduce((x, y) => x + y, 0) / a.length : 0;
+const pct = (a, p) => a.length ? [...a].sort((x, y) => x - y)[Math.min(a.length - 1, Math.floor(a.length * p))] : 0;
+const clock = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
+
+function stats(r) {
+  const f = r.frames, tens = [];
+  for (let i = 0; i + 10 <= f.length; i += 10) tens.push(mean(f.slice(i, i + 10)));
+  return {avg: mean(f), first: mean(f.slice(0, 60)), final: mean(f.slice(-60)), worst: tens.length ? Math.min(...tens) : mean(f), cam: r.camFps, seen: r.total ? r.people / r.total : 0};
+}
+
+function checks(r) {
+  const wait = '待測', out = [];
+  const add = (name, state, note) => out.push({name, state, note});
+  if (!r) return ['Safari 開得了鏡頭', '模型載入成功', `每秒至少 ${MIN_FPS} 張，5 分鐘沒有明顯變慢`, '語音播得出來', '螢幕不會自動關閉'].map(name => ({name, state: wait, note: ''}));
+  const s = stats(r), full = r.sec >= GOAL_SEC;
+  add('Safari 開得了鏡頭', r.camera ? '通過' : r.cameraError ? '沒過' : wait, r.camera || r.cameraError || '');
+  add('模型載入成功', r.engine ? '通過' : r.loadError ? '沒過' : wait, r.engine ? `${r.model}，${r.engine}，${r.loadSec.toFixed(1)} 秒` : r.loadError || '');
+  const fast = s.worst >= MIN_FPS, steady = s.final >= s.first * KEEP_RATIO, person = s.seen >= 0.8;
+  add(`每秒至少 ${MIN_FPS} 張，5 分鐘沒有明顯變慢`, !full ? wait : !person ? '無法判斷' : fast && steady ? '通過' : '沒過',
+    r.frames.length ? `最慢 10 秒平均 ${s.worst.toFixed(1)}，第一分鐘 ${s.first.toFixed(1)}，最後一分鐘 ${s.final.toFixed(1)}${full ? '' : `（只跑了 ${clock(r.sec)}）`}${full && !person ? '。畫面裡常常沒有人，請重測' : ''}` : '');
+  add('語音播得出來', r.heard === 'yes' ? '通過' : r.heard === 'no' ? '沒過' : wait, `瀏覽器回報：${r.spoken}`);
+  const still = r.stillMax >= 240;
+  add('螢幕不會自動關閉', r.hidden ? '沒過' : !full ? wait : still ? '通過' : '無法判斷',
+    r.hidden ? `頁面中途離開畫面 ${r.hidden} 次` : `最長 ${clock(r.stillMax)} 沒碰螢幕${full && !still ? '，要滿 4 分鐘才算數' : ''}`);
+  return out;
+}
+
+function report(r) {
+  const s = stats(r), v = navigator.userAgent;
+  return ['深蹲鏡頭測試 第 0 階段', `時間：${r.at}`, `長度：${clock(r.sec)}${r.stopReason ? `（${r.stopReason}）` : ''}`,
+    ...checks(r).map(c => `[${c.state}] ${c.name}${c.note ? `：${c.note}` : ''}`),
+    `平均 ${s.avg.toFixed(1)} 張／秒，鏡頭送出 ${s.cam ? s.cam.toFixed(1) : '不明'} 張／秒`,
+    `每張處理時間：中位數 ${pct(r.ms, .5).toFixed(1)} ms，較慢的 5% 超過 ${pct(r.ms, .95).toFixed(1)} ms`,
+    `有抓到人的畫面：${Math.round(s.seen * 100)}%（${r.people}／${r.total}）`,
+    `每分鐘：${Array.from({length: Math.ceil(r.frames.length / 60)}, (_, i) => mean(r.frames.slice(i * 60, i * 60 + 60)).toFixed(1)).join('、')}`,
+    `螢幕鎖定控制：${r.wakeLock}`, r.gpuError && `GPU 失敗原因：${r.gpuError}`, `鏡頭：${r.facing}`, `瀏覽器：${v}`].filter(Boolean).join('\n');
+}
+
+function render() {
+  const cls = {'通過': 'pass', '沒過': 'fail', '待測': 'wait', '無法判斷': 'wait'};
+  $('checks').replaceChildren(...checks(run).map(c => {
+    const li = document.createElement('li'), b = document.createElement('b'), d = document.createElement('div'), n = document.createElement('small');
+    b.textContent = c.state; b.className = cls[c.state]; d.textContent = c.name; n.textContent = c.note; d.append(n); li.append(b, d); return li;
+  }));
+  const done = !!run?.ended;
+  $('result').hidden = !done;
+  if (done) $('report').textContent = report(run);
+  $('heard').hidden = !(done && run.total);
+}
+function setState(name) {
+  document.body.dataset.state = name;
+  $('intro').hidden = name === 'running'; $('hud').hidden = name !== 'running';
+  $('start').disabled = name === 'loading';
+  $('start').textContent = run?.ended ? '再測一次' : '開始測試';
+  for (const id of ['facing', 'model']) $(id).disabled = name !== 'idle';
+}
+function fail(text) { $('error').textContent = text; $('error').hidden = !text; }
+function save() { try { localStorage.setItem(STORE, JSON.stringify({run, facing: $('facing').value, model: $('model').value})); } catch {} }
+
+async function download({path, size}, label) {
+  const res = await fetch(path);
+  if (!res.ok) throw Error(`${label}下載失敗（${res.status}）`);
+  const reader = res.body.getReader(), parts = []; let got = 0;
+  for (;;) {
+    const {done, value} = await reader.read(); if (done) break;
+    parts.push(value); got += value.length;
+    $('progress').textContent = `下載${label} ${(got / 1e6).toFixed(1)}／${(size / 1e6).toFixed(1)} MB`;
+  }
+  return new Blob(parts, {type: 'application/wasm'});
+}
+
+// The model either ships beside the page (GitHub Pages) or is a file the person picked (claude.ai pages cannot host it).
+const shipped = fetch(MODELS.full.path, {method: 'HEAD'}).then(r => r.ok, () => false);
+const picked = {};
+const withStore = (mode, use) => new Promise((ok, no) => {
+  const open = indexedDB.open(STORE, 1);
+  open.onupgradeneeded = () => open.result.createObjectStore('models');
+  open.onerror = () => no(open.error);
+  open.onsuccess = () => { const q = use(open.result.transaction('models', mode).objectStore('models')); q.onsuccess = () => ok(q.result); q.onerror = () => no(q.error); };
+});
+async function pickedModel(name) {
+  try { picked[name] ??= await withStore('readonly', s => s.get(name)); } catch {}
+  return picked[name];
+}
+async function showModelStep() {
+  if (await shipped) return;
+  const name = $('model').value;
+  $('bring').hidden = false;
+  $('modelLink').href = `https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_${name}/float16/1/pose_landmarker_${name}.task`;
+  $('modelStatus').textContent = await pickedModel(name) ? `${name} 已準備好` : `還沒有 ${name} 模型檔`;
+}
+$('modelFile').onchange = async e => {
+  const file = e.target.files[0]; e.target.value = '';
+  if (!file) return;
+  const name = Object.keys(MODELS).find(n => MODELS[n].size === file.size);
+  if (!name) { $('modelStatus').textContent = `這不是需要的模型檔：${file.name}，${(file.size / 1e6).toFixed(1)} MB`; return; }
+  picked[name] = await file.arrayBuffer(); $('model').value = name; fail(''); save();
+  let kept = true;
+  try { await withStore('readwrite', s => s.put(picked[name], name)); } catch { kept = false; }
+  await showModelStep();
+  if (!kept) $('modelStatus').textContent += '。這個瀏覽器存不住檔案，重新整理後要再選一次';
+};
+async function modelBytes(name) {
+  const data = await shipped ? await (await download(MODELS[name], '模型')).arrayBuffer() : await pickedModel(name);
+  if (!data) throw Error('還沒選模型檔');
+  return new Uint8Array(data);
+}
+
+async function loadModel() {
+  if (landmarker && loadedModel === run.model) return;
+  const {PoseLandmarker} = await import('./lib/vision_bundle.mjs');
+  const wasmBlob = await download(WASM, '執行檔');
+  const model = await modelBytes(run.model);
+  $('progress').textContent = '啟動模型，約需幾秒';
+  const blobUrl = URL.createObjectURL(wasmBlob);
+  const wasmBinaryPath = await fetch(blobUrl).then(() => blobUrl, () => WASM.path); // some hosts forbid fetching blob: addresses
+  const make = delegate => PoseLandmarker.createFromOptions({wasmLoaderPath: 'lib/vision_wasm_internal.js', wasmBinaryPath},
+    {baseOptions: {modelAssetBuffer: model.slice(), delegate}, runningMode: 'VIDEO', numPoses: 1});
+  landmarker?.close(); landmarker = null;
+  try { landmarker = await make('GPU'); run.engine = 'GPU'; }
+  catch (e) { run.gpuError = String(e?.message || e).slice(0, 200); landmarker = await make('CPU'); run.engine = 'CPU'; }
+  loadedModel = run.model; landmarker.links = PoseLandmarker.POSE_CONNECTIONS;
+  URL.revokeObjectURL(blobUrl);
+}
+
+async function openCamera() {
+  if (!navigator.mediaDevices?.getUserMedia) throw Error('這個瀏覽器不提供鏡頭');
+  stream = await navigator.mediaDevices.getUserMedia({audio: false, video: {facingMode: run.facing, width: {ideal: 1280}, height: {ideal: 720}, frameRate: {ideal: 30}}});
+  cam.srcObject = stream; await cam.play();
+  const t = stream.getVideoTracks()[0], s = t.getSettings();
+  run.camera = `${cam.videoWidth}×${cam.videoHeight}，設定 ${s.frameRate ? Math.round(s.frameRate) : '?'} 張／秒`;
+  t.addEventListener('ended', () => finish('鏡頭被中斷'));
+}
+const cameraHelp = e => e?.name === 'NotAllowedError'
+  ? '鏡頭沒有開啟。如果你剛按了允許，頁面可能會重新整理，請再按一次「開始測試」。如果你在 Claude App 裡，請改用 Safari 開這一頁。'
+  : e?.name === 'NotFoundError' ? '找不到鏡頭。' : `鏡頭打不開：${e?.message || e}`;
+
+function speak(text) {
+  if (!('speechSynthesis' in window)) { run.spoken = '不支援語音'; return; }
+  const r = run, u = new SpeechSynthesisUtterance(text);
+  u.lang = 'zh-TW';
+  u.onstart = () => r.spoken = '有開始播放'; u.onerror = e => r.spoken = `失敗（${e.error}）`;
+  if (r.spoken === '未測') r.spoken = '已送出，沒有回應';
+  speechSynthesis.speak(u);
+}
+async function keepAwake() {
+  if (!navigator.wakeLock) { run.wakeLock = '不支援'; return; }
+  try { wake = await navigator.wakeLock.request('screen'); run.wakeLock = '已啟用'; } catch (e) { run.wakeLock = `被拒絕（${e.name}）`; }
+}
+
+function draw(points) {
+  const w = view.width, h = view.height;
+  ctx.drawImage(cam, 0, 0, w, h);
+  if (!points) return;
+  ctx.lineWidth = Math.max(3, w / 220); ctx.strokeStyle = '#d7ff3e'; ctx.fillStyle = '#fff';
+  const ok = p => (p.visibility ?? 1) > 0.5;
+  ctx.beginPath();
+  for (const {start, end} of landmarker.links) {
+    const a = points[start], b = points[end];
+    if (ok(a) && ok(b)) { ctx.moveTo(a.x * w, a.y * h); ctx.lineTo(b.x * w, b.y * h); }
+  }
+  ctx.stroke(); ctx.beginPath();
+  for (const p of points) if (ok(p)) { ctx.moveTo(p.x * w + w / 200, p.y * h); ctx.arc(p.x * w, p.y * h, w / 200, 0, 7); }
+  ctx.fill();
+}
+
+const nextFrame = cb => cam.requestVideoFrameCallback ? cam.requestVideoFrameCallback((at, m) => cb(m.presentedFrames, at)) : requestAnimationFrame(at => cb(null, at));
+
+function loop() {
+  const r = run, begin = performance.now();
+  let secStart = begin, inSec = 0, first = null, lastTime = -1, saidAt = 0;
+  last = {touch: begin};
+  const step = (shown, at) => {
+    if (run !== r || r.ended) return;
+    nextFrame(step);
+    if (cam.currentTime === lastTime || !cam.videoWidth) return; // same camera picture, not new work
+    lastTime = cam.currentTime;
+    if (view.width !== cam.videoWidth || view.height !== cam.videoHeight) { view.width = cam.videoWidth; view.height = cam.videoHeight; }
+    const t0 = performance.now();
+    let points;
+    try { points = landmarker.detectForVideo(cam, t0).landmarks[0]; } catch (e) { r.loadError = String(e?.message || e).slice(0, 200); return finish('辨識出錯'); }
+    const now = performance.now();
+    r.ms.push(Math.round((now - t0) * 10) / 10); r.total++; inSec++; if (points) r.people++;
+    draw(points);
+    first ??= {shown, at};
+    if (shown !== null && at > first.at) r.camFps = (shown - first.shown) / (at - first.at) * 1000;
+    r.sec = (now - begin) / 1000; r.stillMax = Math.max(r.stillMax, (now - last.touch) / 1000);
+    if (now - secStart >= 1000) {
+      const span = (now - secStart) / 1000;
+      r.frames.push(inSec / span);
+      $('fps').textContent = Math.round(inSec / span); $('clock').textContent = `${clock(r.sec)}／${clock(GOAL_SEC)}`;
+      $('seen').textContent = points ? '有抓到人' : '沒抓到人';
+      secStart = now; inSec = 0;
+      if (r.frames.length % 5 === 0) save();
+      if (r.sec - saidAt >= 30 || (saidAt === 0 && r.sec >= 10)) { saidAt = r.sec; speak('測試進行中'); } // no tap behind it, as in a real set
+    }
+    if (r.sec >= GOAL_SEC) { speak('測試完成'); finish('跑完'); }
+  };
+  nextFrame(step);
+}
+
+function finish(reason) {
+  if (!run || run.ended) return;
+  run.ended = true; run.stopReason = reason;
+  stream?.getTracks().forEach(t => t.stop()); stream = null; cam.srcObject = null;
+  wake?.release().catch(() => {}); wake = null;
+  ctx.clearRect(0, 0, view.width, view.height);
+  $('progress').textContent = '';
+  save(); setState('idle'); render();
+  if (run.total) $('result').scrollIntoView();
+}
+
+$('start').onclick = async () => {
+  if ($('bring').hidden === false && !picked[$('model').value]) { fail('先在下面準備模型檔，再按開始。'); $('bring').scrollIntoView({block: 'nearest'}); return; }
+  run = newRun(); fail(''); setState('loading'); render(); save();
+  speak('開始'); // iPhone only allows later speech once a tap has started some
+  try { $('progress').textContent = '開啟鏡頭'; await openCamera(); }
+  catch (e) { run.cameraError = `${e?.name || ''} ${e?.message || e}`.trim(); fail(cameraHelp(e)); return finish('鏡頭沒開'); }
+  const t = performance.now();
+  try { await loadModel(); run.loadSec = (performance.now() - t) / 1000; }
+  catch (e) { run.loadError = String(e?.message || e).slice(0, 200); fail(`模型載入失敗：${run.loadError}`); return finish('模型沒載入'); }
+  if (run.ended) return;
+  view.className = run.facing === 'user' ? 'mirror' : '';
+  await keepAwake();
+  setState('running'); render(); loop();
+};
+$('stop').onclick = () => finish('手動結束');
+document.addEventListener('pointerdown', () => { if (last) last.touch = performance.now(); });
+document.addEventListener('visibilitychange', () => {
+  if (document.body.dataset.state !== 'running') return;
+  if (document.hidden) { run.hidden++; finish('螢幕關閉或離開頁面'); }
+});
+$('heard').onclick = e => { const v = e.target.dataset.heard; if (v) { run.heard = v; save(); render(); } };
+$('copy').onclick = async () => {
+  try { await navigator.clipboard.writeText($('report').textContent); $('copied').textContent = '已複製，貼回對話就好'; }
+  catch { getSelection().selectAllChildren($('report')); $('copied').textContent = '無法自動複製，文字已選取，請手動複製'; }
+};
+$('facing').onchange = save; $('model').onchange = () => { save(); showModelStep(); };
+
+try {
+  const old = JSON.parse(localStorage.getItem(STORE));
+  if (old) {
+    $('facing').value = old.facing; $('model').value = old.model;
+    if (old.run) { run = old.run; if (!run.ended) { run.ended = true; run.stopReason = '頁面重新載入，測試中斷'; } }
+  }
+} catch {}
+setState('idle'); render(); showModelStep();
+</script>
+</body>
+</html>
