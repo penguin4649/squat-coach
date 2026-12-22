@@ -103,7 +103,7 @@ pre{margin:0 0 12px;padding:14px;border:1px solid var(--line);border-radius:8px;
 </main>
 <script type="module">
 const $ = id => document.getElementById(id);
-const GOAL_SEC = 300, MIN_FPS = 20, KEEP_RATIO = 0.9, STORE = 'squat-phase0';
+const GOAL_SEC = 300, MIN_FPS = 20, STALL_MS = 500, KEEP_RATIO = 0.9, STORE = 'squat-phase0';
 const WASM = {path: 'lib/vision_wasm_internal.wasm', size: 14936533};
 const MODELS = {full: {path: 'lib/pose_full.task', size: 9398198}, lite: {path: 'lib/pose_lite.task', size: 5777746}};
 const cam = $('cam'), view = $('view'), ctx = view.getContext('2d');
@@ -112,7 +112,7 @@ const cam = $('cam'), view = $('view'), ctx = view.getContext('2d');
 const newRun = () => ({
   at: new Date().toLocaleString('zh-TW'), ended: false, facing: $('facing').value, model: $('model').value,
   camera: null, cameraError: null, engine: null, loadSec: null, loadError: null, gpuError: null,
-  frames: [], camFps: 0, people: 0, total: 0, ms: [], sec: 0,
+  frames: [], camFps: 0, firstMs: 0, stalls: [], saidAt: [], people: 0, total: 0, ms: [], sec: 0,
   hidden: 0, stillMax: 0, wakeLock: '未使用', spoken: '未測', heard: null, stopReason: null,
 });
 let run = null, landmarker = null, loadedModel = null, stream = null, wake = null, last = null;
@@ -124,15 +124,15 @@ const clock = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(
 function stats(r) {
   const f = r.frames, tens = [];
   for (let i = 0; i + 10 <= f.length; i += 10) tens.push(mean(f.slice(i, i + 10)));
-  return {avg: mean(f), first: mean(f.slice(0, 60)), final: mean(f.slice(-60)), worst: tens.length ? Math.min(...tens) : mean(f), cam: r.camFps, seen: r.total ? r.people / r.total : 0};
+  return {avg: r.sec ? r.total / r.sec : 0, first: mean(f.slice(0, 60)), final: mean(f.slice(-60)), worst: tens.length ? Math.min(...tens) : mean(f), cam: r.camFps, seen: r.total ? r.people / r.total : 0};
 }
 
 function checks(r) {
   const wait = '待測', out = [];
   const add = (name, state, note) => out.push({name, state, note});
-  if (!r) return ['Safari 開得了鏡頭', '模型載入成功', `每秒至少 ${MIN_FPS} 張，5 分鐘沒有明顯變慢`, '語音播得出來', '螢幕不會自動關閉'].map(name => ({name, state: wait, note: ''}));
+  if (!r) return ['瀏覽器開得了鏡頭', '模型載入成功', `每秒至少 ${MIN_FPS} 張，5 分鐘沒有明顯變慢`, '語音播得出來', '螢幕不會自動關閉'].map(name => ({name, state: wait, note: ''}));
   const s = stats(r), full = r.sec >= GOAL_SEC;
-  add('Safari 開得了鏡頭', r.camera ? '通過' : r.cameraError ? '沒過' : wait, r.camera || r.cameraError || '');
+  add('瀏覽器開得了鏡頭', r.camera ? '通過' : r.cameraError ? '沒過' : wait, r.camera || r.cameraError || '');
   add('模型載入成功', r.engine ? '通過' : r.loadError ? '沒過' : wait, r.engine ? `${r.model}，${r.engine}，${r.loadSec.toFixed(1)} 秒` : r.loadError || '');
   const fast = s.worst >= MIN_FPS, steady = s.final >= s.first * KEEP_RATIO, person = s.seen >= 0.8;
   add(`每秒至少 ${MIN_FPS} 張，5 分鐘沒有明顯變慢`, !full ? wait : !person ? '無法判斷' : fast && steady ? '通過' : '沒過',
@@ -144,12 +144,22 @@ function checks(r) {
   return out;
 }
 
+function describeStalls(r) {
+  const list = r.stalls || [];
+  if (!list.length) return '沒有';
+  const total = list.reduce((sum, x) => sum + x.ms, 0) / 1000;
+  return `${list.length} 次，共 ${total.toFixed(1)} 秒。` + list.slice(0, 8).map(x =>
+    `第 ${x.at.toFixed(0)} 秒停 ${(x.ms / 1000).toFixed(1)} 秒（${x.why}）`).join('、');
+}
+
 function report(r) {
   const s = stats(r), v = navigator.userAgent;
-  return ['深蹲鏡頭測試 第 0 階段', `時間：${r.at}`, `長度：${clock(r.sec)}${r.stopReason ? `（${r.stopReason}）` : ''}`,
+  return ['深蹲鏡頭測試 第 0 階段（第 2 版）', `時間：${r.at}`, `長度：${clock(r.sec)}${r.stopReason ? `（${r.stopReason}）` : ''}`,
     ...checks(r).map(c => `[${c.state}] ${c.name}${c.note ? `：${c.note}` : ''}`),
     `平均 ${s.avg.toFixed(1)} 張／秒，鏡頭送出 ${s.cam ? s.cam.toFixed(1) : '不明'} 張／秒`,
     `每張處理時間：中位數 ${pct(r.ms, .5).toFixed(1)} ms，較慢的 5% 超過 ${pct(r.ms, .95).toFixed(1)} ms`,
+    `第一張處理時間：${((r.firstMs || 0) / 1000).toFixed(1)} 秒（不計入測試）`,
+    `停頓超過 ${STALL_MS / 1000} 秒：${describeStalls(r)}`,
     `有抓到人的畫面：${Math.round(s.seen * 100)}%（${r.people}／${r.total}）`,
     `每分鐘：${Array.from({length: Math.ceil(r.frames.length / 60)}, (_, i) => mean(r.frames.slice(i * 60, i * 60 + 60)).toFixed(1)).join('、')}`,
     `螢幕鎖定控制：${r.wakeLock}`, r.gpuError && `GPU 失敗原因：${r.gpuError}`, `鏡頭：${r.facing}`, `瀏覽器：${v}`].filter(Boolean).join('\n');
@@ -285,10 +295,19 @@ function draw(points) {
 
 const nextFrame = cb => cam.requestVideoFrameCallback ? cam.requestVideoFrameCallback((at, m) => cb(m.presentedFrames, at)) : requestAnimationFrame(at => cb(null, at));
 
+// Closes the gap since the last processed picture; a long one is a stall, with what was happening at the time.
+function noteGap(r, now) {
+  const ms = now - last.frame, at = (last.frame - last.begin) / 1000, end = (now - last.begin) / 1000;
+  if (ms > STALL_MS) {
+    const spoke = r.saidAt.some(t => t >= at - 1 && t <= end);
+    r.stalls.push({at, ms: Math.round(ms), why: last.detectMs > ms / 2 ? '辨識太久' : spoke ? '語音前後' : '鏡頭沒送畫面或頁面卡住'});
+  }
+  last.frame = now;
+}
+
 function loop() {
-  const r = run, begin = performance.now();
-  let secStart = begin, inSec = 0, first = null, lastTime = -1, saidAt = 0;
-  last = {touch: begin};
+  const r = run;
+  let first = null, lastTime = -1, shownSec = 0;
   const step = (shown, at) => {
     if (run !== r || r.ended) return;
     nextFrame(step);
@@ -296,22 +315,30 @@ function loop() {
     lastTime = cam.currentTime;
     if (view.width !== cam.videoWidth || view.height !== cam.videoHeight) { view.width = cam.videoWidth; view.height = cam.videoHeight; }
     const t0 = performance.now();
+    if (first) noteGap(r, t0);
     let points;
     try { points = landmarker.detectForVideo(cam, t0).landmarks[0]; } catch (e) { r.loadError = String(e?.message || e).slice(0, 200); return finish('辨識出錯'); }
     const now = performance.now();
-    r.ms.push(Math.round((now - t0) * 10) / 10); r.total++; inSec++; if (points) r.people++;
     draw(points);
-    first ??= {shown, at};
+    if (!first) { // the first picture also compiles the model for the GPU, so the clock starts after it
+      first = {shown, at}; r.firstMs = Math.round(now - t0);
+      last = {begin: now, frame: now, touch: now, detectMs: 0};
+      setTimeout(() => { if (run === r) finish('跑完'); }, GOAL_SEC * 1000 + 500); // ends the test even if the camera freezes
+      return;
+    }
+    last.detectMs = now - t0;
+    r.ms.push(Math.round((now - t0) * 10) / 10); r.total++; if (points) r.people++;
     if (shown !== null && at > first.at) r.camFps = (shown - first.shown) / (at - first.at) * 1000;
-    r.sec = (now - begin) / 1000; r.stillMax = Math.max(r.stillMax, (now - last.touch) / 1000);
-    if (now - secStart >= 1000) {
-      const span = (now - secStart) / 1000;
-      r.frames.push(inSec / span);
-      $('fps').textContent = Math.round(inSec / span); $('clock').textContent = `${clock(r.sec)}／${clock(GOAL_SEC)}`;
+    r.sec = (now - last.begin) / 1000; r.stillMax = Math.max(r.stillMax, (now - last.touch) / 1000);
+    const sec = Math.floor(r.sec);
+    while (r.frames.length <= sec) r.frames.push(0); // seconds without a picture stay 0 and count against the rate
+    r.frames[sec]++;
+    if (sec > shownSec) {
+      shownSec = sec;
+      $('fps').textContent = r.frames[sec - 1]; $('clock').textContent = `${clock(r.sec)}／${clock(GOAL_SEC)}`;
       $('seen').textContent = points ? '有抓到人' : '沒抓到人';
-      secStart = now; inSec = 0;
-      if (r.frames.length % 5 === 0) save();
-      if (r.sec - saidAt >= 30 || (saidAt === 0 && r.sec >= 10)) { saidAt = r.sec; speak('測試進行中'); } // no tap behind it, as in a real set
+      if (sec % 5 === 0) save();
+      if (sec >= 10 && r.sec - (r.saidAt.at(-1) ?? -30) >= 30) { r.saidAt.push(r.sec); speak('測試進行中'); } // no tap behind it, as in a real set
     }
     if (r.sec >= GOAL_SEC) { speak('測試完成'); finish('跑完'); }
   };
@@ -320,6 +347,11 @@ function loop() {
 
 function finish(reason) {
   if (!run || run.ended) return;
+  if (run.total) {
+    const now = performance.now(); noteGap(run, now); run.sec = (now - last.begin) / 1000;
+    while (run.frames.length < Math.floor(run.sec)) run.frames.push(0);
+    if (run.frames.length > 1) run.frames.length = Math.max(1, Math.floor(run.sec)); // drop the unfinished last second
+  }
   run.ended = true; run.stopReason = reason;
   stream?.getTracks().forEach(t => t.stop()); stream = null; cam.srcObject = null;
   wake?.release().catch(() => {}); wake = null;
