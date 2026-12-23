@@ -190,6 +190,17 @@ const checks = {
     const page = await openLive(1, covered); await page.selectOption('#exercise', 'pull-up'); await page.tap('#start'); await counted(page, 3); await page.tap('#stop'); await state(page, 'idle');
     await page.reload(); assert.match(await page.textContent('#sets'), /引體向上/); assert.ok(await page.locator('#mascot path').count());
   },
+  async 'no page can send anything to another site'() {
+    for (const path of ['', 'check.html', 'phase0/index.html']) {
+      const page = await openLive(1); assert.ok((await page.goto(new URL(path, page.url()).href)).ok(), path);
+      const blocked = await page.evaluate(async () => {
+        const seen = []; document.addEventListener('securitypolicyviolation', e => seen.push(e.effectiveDirective));
+        await fetch('https://example.invalid/').catch(() => {}); await new Promise(r => { const i = new Image(); i.onload = i.onerror = r; i.src = 'https://example.invalid/x.png'; }); await new Promise(r => setTimeout(r, 100));
+        return seen.sort();
+      });
+      assert.deepEqual(blocked, ['connect-src', 'img-src'], path);
+    }
+  },
   async 'a long plank keeps its number clear of the stop button'() {
     await Promise.all([320, 390].map(async width => {
       const page = await openLive(1, {...record('plank', ex => Array(525).fill(person.still(ex)[0])), fps: 5}); await page.setViewportSize({width, height: 664});
