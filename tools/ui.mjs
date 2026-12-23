@@ -142,7 +142,7 @@ const checks = {
     for (const text of [await page.textContent('#headline'), heard, past]) assert.match(text, /7 下，每下都有問題/);
   },
   async 'every kind of exercise can be picked, done and saved'() {
-    await Promise.all([['leg-press', '離開位置'], ['deadlift', '手動結束'], ['shoulder-press', '手動結束'], ['barbell-squat', '手動結束']].map(async ([id, ending]) => {
+    await Promise.all([['leg-press', '離開位置'], ['deadlift', '手動結束'], ['shoulder-press', '手動結束'], ['barbell-squat', '手動結束'], ['pull-up', '手動結束'], ['lateral-raise', '手動結束'], ['split-squat', '手動結束'], ['sit-up', '手動結束']].map(async ([id, ending]) => {
       const ex = exerciseById(id), up = {...person.still(ex)[0]}; up.shoulder = [up.hip[0], up.hip[1] + 100]; // got up from the machine
       const page = await openLive(1, record(id, ex => [...person.times(5, () => person.rep(ex)), ...person.still(ex), ...ending === '離開位置' ? Array(200).fill(up) : []]));
       await page.selectOption('#exercise', id); assert.equal(await page.isVisible('#depth'), ex.kind === 'squat');
@@ -157,6 +157,15 @@ const checks = {
       await page.tap('#again'); await state(page, 'active'); assert.equal(await page.inputValue('#exercise'), id); await page.tap('#stop'); await state(page, 'idle');
       await page.reload(); assert.equal(await page.inputValue('#exercise'), id); assert.match(await page.textContent('#sets'), new RegExp(ex.name)); assert.match(await page.textContent('#baseline'), /那組。/);
     }));
+  },
+  async 'a plank counts seconds and ends when the knees go down'() {
+    const kneel = p => ({...p, knee: [-150, 2], ankle: [-230, 10]});
+    const page = await openLive(1, record('plank', ex => [...person.times(22 * person.FPS, () => person.still(ex)[0]), ...person.times(200, () => kneel(person.still(ex)[0]))]));
+    await page.selectOption('#exercise', 'plank'); await page.tap('#start'); await counted(page, 7); await counted(page, 20); await shot(page, 'live-plank'); await state(page, 'idle');
+    const headline = await page.textContent('#headline'); assert.match(headline, /^2[12] 秒，2[12] 秒沒有明顯問題$/);
+    const spoken = await page.evaluate(() => window.spoken); assert.ok(spoken.includes('10 秒') && spoken.includes('20 秒'), spoken.join()); assert.match(spoken.at(-1), /^結束，2[12] 秒/);
+    assert.equal(await page.isVisible('#target'), false); assert.doesNotMatch(await page.textContent('#key'), /界線/);
+    await page.tap('#after'); assert.match(await page.textContent('#rep'), /第 11 到 20 秒/); assert.equal(await page.isVisible('#learn'), false); await shot(page, 'done-plank');
   },
   async 'the picker is locked while loading, and the first hint stays clear of the stop button'() {
     await Promise.all([320, 390].flatMap(width => ['chest-press', 'leg-press'].map(async id => {

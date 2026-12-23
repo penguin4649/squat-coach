@@ -46,7 +46,7 @@ async function doSet(name) {
   await page.screenshot({path: join(shots, `${name}-result.png`), fullPage: true});
   console.log(`${name} spoken:`, (await page.evaluate(() => window.spoken.splice(0))).join('｜'));
   const headline = await text('#headline');
-  if (headline !== `${expected} 下，${expected} 下沒有明顯問題`) problems.push(`${name}: ${headline}`);
+  if (!new RegExp(`^${expected} [下秒]，${expected} [下秒]沒有明顯問題$`).test(headline)) problems.push(`${name}: ${headline}`);
   if (!await page.isVisible('#copy')) return false;
   await page.click('#copy'); await page.waitForFunction(() => document.querySelector('#status').textContent === '已複製');
   console.log(await page.evaluate(() => navigator.clipboard.readText()));

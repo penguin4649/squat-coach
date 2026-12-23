@@ -39,7 +39,7 @@ function strokes(p) {
   const long = Math.hypot(neck[0] - hips[0], neck[1] - hips[1]) || 1, reach = 20 + HEAD * 0.9;
   const lines = LIMBS.map(names => limb(names));
   return {
-    lines: two ? [...lines, ...LIMBS.map(names => limb(names, '2')), [p.shoulder, p.shoulder2], [p.hip, p.hip2]] : lines,
+    lines: two ? [...lines, ...LIMBS.map(names => limb(names, '2')), [p.shoulder, p.shoulder2], [p.hip, p.hip2]] : p.knee2 ? [...lines, [p.hip, p.knee2, p.ankle2]] : lines,
     head: [neck[0] + (neck[0] - hips[0]) / long * reach, neck[1] + (neck[1] - hips[1]) / long * reach],
   };
 }

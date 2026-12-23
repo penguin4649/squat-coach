@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {makeSettings} from './squat.js';
-import {parseStore, emptyStore, withSet, withoutSet, baselineFrom, summarize, goodText, activeBaseline, report, repText, claudePrompt, wordsFor} from './records.js';
+import {parseStore, emptyStore, withSet, withoutSet, baselineFrom, summarize, goodText, activeBaseline, report, repText, claudePrompt, wordsFor, whichText} from './records.js';
 import {EXERCISES, exerciseById} from './exercises.js';
 
 const rep = (n, more = {}) => ({n, clear: true, depthDeg: 2, kneeDeg: 70, trunkLeanDeg: 40, heelLiftPct: 3, balancePct: 55, balanceFarPct: 60, hipsFirstDeg: 0, downSec: 1.5, upSec: 1.2, flags: [], ...more});
@@ -87,15 +87,15 @@ test('each flag marks the number that was judged, and nothing else', () => {
 });
 
 // A plausible clear rep of any exercise: every number the rules or the screen use.
-const anyRep = (ex, n, more = {}) => ex.kind === 'squat' ? rep(n, more) : {...unclear(n), clear: true, flags: [], downSec: 1.5, upSec: 1.2, ...Object.fromEntries([...ex.rules.map(r => r.key), ...Object.keys(ex.numbers)].filter(k => !k.endsWith('Sec')).map(k => [k, 90])), ...more};
+const anyRep = (ex, n, more = {}) => ex.kind === 'squat' ? rep(n, more) : {...unclear(n), clear: true, flags: [], downSec: 1.5, upSec: 1.2, ...Object.fromEntries([...ex.rules.map(r => r.key), ...Object.keys(ex.numbers)].filter(k => !k.endsWith('Sec')).map(k => [k, 90])), ...ex.hold && {sec: 10}, ...more};
 const anySet = (ex, id, reps) => ({...set(id, reps), exercise: ex.id, settings: ex.settings(10, null)});
 test('every exercise can be put into words, with nothing missing', () => {
   for (const ex of EXERCISES) {
-    const reps = [anyRep(ex, 1), ...ex.rules.map((r, i) => anyRep(ex, i + 2, {flags: [r.id]})), unclear(20)], s = anySet(ex, 1e12, reps), w = wordsFor(ex);
-    const texts = [summarize(s).average, report(s), claudePrompt([s]), w.baseline(ex.baseline(five.map((_, i) => anyRep(ex, i)))), w.legend, w.spoken(reps[0]), ...reps.map(r => repText(r, ex)), JSON.stringify(reps.slice(0, -1).map(w.numbers))];
+    const reps = [anyRep(ex, 1), ...ex.rules.map((r, i) => anyRep(ex, i + 2, {flags: [r.id]})), ...ex.hold ? [] : [unclear(20)]], s = anySet(ex, 1e12, reps), w = wordsFor(ex);
+    const texts = [summarize(s).average || '計時沒有平均', report(s), claudePrompt([s]), w.baseline(ex.baseline(five.map((_, i) => anyRep(ex, i)))), w.legend, w.spoken(reps[0]), ...reps.map(r => repText(r, ex)), JSON.stringify(reps.slice(0, -1).map(w.numbers))];
     for (const text of texts) { assert.ok(text.length > 3, ex.id); assert.doesNotMatch(text, /undefined|NaN|null|\[object/, ex.id); }
     for (const r of ex.rules) assert.equal(w.numbers(anyRep(ex, 1, {flags: [r.id]})).filter(x => x.bad).length, 1, `${ex.id} ${r.id}`);
-    for (const v of [w.bar(reps[0]), w.target(s.settings)]) assert.ok(v >= 8 && v <= 100, ex.id);
+    for (const v of [w.bar(reps[0]), w.target(s.settings) ?? 50]) assert.ok(v >= 8 && v <= 100, ex.id);
   }
 });
 test('a set that cannot be read is left out, the others stay', () => {
@@ -114,4 +114,10 @@ test('Claude only gets earlier sets of the same exercise', () => {
   const data = JSON.parse(text.split('\n').at(-1));
   assert.deepEqual([data.exercise, data.sets.length], ['leg-press', 2]);
   assert.match(text, /^我在練腿推/); assert.doesNotMatch(text, /深蹲/);
+});
+test('a plank is reported in seconds', () => {
+  const ex = exerciseById('plank'), s = anySet(ex, 1e12, [anyRep(ex, 1), anyRep(ex, 2, {flags: ['sag']}), anyRep(ex, 3, {sec: 7})]), sum = summarize(s);
+  assert.deepEqual([sum.count, sum.good, sum.per, goodText(sum)], [27, 17, '秒', '17 秒沒有明顯問題']); assert.deepEqual(sum.problems, [{id: 'sag', label: '腰往下掉', n: 10}]);
+  assert.equal(whichText(s.reps[2], ex), '第 21 到 27 秒');
+  assert.doesNotMatch(report(s) + claudePrompt([s]), /downSec|undefined|NaN/);
 });

@@ -33,6 +33,8 @@ export function look(points, aspect, side, {needs, view}) {
     joints, trunk, hip: j.hip,
     kneeDeg: angle(j.hip, j.knee, j.ankle), hipDeg: angle(j.shoulder, j.hip, j.knee),
     trunkDeg: deg(Math.atan2(j.hip.y - j.shoulder.y, j.shoulder.x - j.hip.x)), // 90 upright, 0 or 180 lying
+    footDeg: angle(j.knee, j.ankle, j.toe), // about 120 on a flat foot, more on tiptoe
+    riseDeg: deg(Math.atan2(j.hip.y - j.ear.y, (j.hip.x - j.ear.x) * Math.sign(j.knee.x - j.hip.x || 1))), // 0 lying on the back, 90 sitting up
     breadth: (dist(j.shoulder, o.shoulder) + dist(j.hip, o.hip)) / 2 / trunk, // small from the side, large from the front
   };
   if (view === 'side') {
@@ -40,35 +42,41 @@ export function look(points, aspect, side, {needs, view}) {
     const along = (j.hip.x - j.shoulder.x) / ((j.ankle.x - j.shoulder.x) || 1e-6);
     const above = j.shoulder.y + (j.ankle.y - j.shoulder.y) * along > j.hip.y;
     return {
-      ...common, seen: visible(j, needs, aspect), elbowDeg: angle(j.shoulder, j.elbow, j.wrist),
+      ...common, seen: visible(j, needs, aspect), elbowDeg: angle(j.shoulder, j.elbow, j.wrist), armDeg: angle(j.hip, j.shoulder, j.elbow),
+      shoulderY: j.shoulder.y,
       lineDeg: (180 - angle(j.shoulder, j.hip, j.ankle)) * (above ? 1 : -1),
       leanDeg: Math.abs(90 - Math.abs(common.trunkDeg)), // 0 upright, 90 level
     };
   }
-  const feet = mid(j.ankle, o.ankle), hips = mid(j.hip, o.hip);
+  const feet = mid(j.ankle, o.ankle), hips = mid(j.hip, o.hip), shoulders = dist(j.shoulder, o.shoulder);
   return {
     ...common, others, seen: visible(j, needs, aspect) && visible(o, needs, aspect), hip: hips,
     elbowDeg: (angle(j.shoulder, j.elbow, j.wrist) + angle(o.shoulder, o.elbow, o.wrist)) / 2,
+    armDeg: (angle(j.hip, j.shoulder, j.elbow) + angle(o.hip, o.shoulder, o.elbow)) / 2,
+    shoulderY: mid(j.shoulder, o.shoulder).y, handGap: dist(j.wrist, o.wrist) / shoulders, spreadPct: dist(j.knee, o.knee) / shoulders * 100,
     legHeight: feet.y - hips.y, thighShare: (mid(j.knee, o.knee).y - hips.y) / ((feet.y - hips.y) || 1e-6),
     kneeGapPct: dist(j.knee, o.knee) / dist(j.ankle, o.ankle) * 100,
-    handsPct: Math.abs(j.wrist.y - o.wrist.y) / dist(j.shoulder, o.shoulder) * 100,
+    handsPct: Math.abs(j.wrist.y - o.wrist.y) / shoulders * 100,
   };
 }
 
+// Signals that say how much of a distance is gone, in percent of what it was at the start of the set.
+// dropPct: hips to feet. closePct: from hand to hand. toHandsPct, below: from the shoulders up or down to the hands.
+const SHRINKS = {dropPct: 'legHeight', closePct: 'handGap'};
 // Where the hands or feet are: the near one from the side, the middle of both from the front.
 const gripOf = (f, name) => f.others ? mid(f.joints[name], f.others[name]) : f.joints[name];
 // How the person measures while holding the start position.
 export function makeStance(frames) {
   const of = get => median(frames.map(get));
-  return {...Object.fromEntries(['kneeDeg', 'hipDeg', 'elbowDeg', 'trunkDeg', 'leanDeg', 'trunk', 'legHeight'].map(k => [k, of(f => f[k] ?? 0)])), ...Object.fromEntries([['hip', f => f.hip], ...['wrist', 'ankle'].map(n => [n, f => gripOf(f, n)])].map(([n, get]) => [n, {x: of(f => get(f).x), y: of(f => get(f).y)}]))};
+  return {...Object.fromEntries(['kneeDeg', 'hipDeg', 'elbowDeg', 'trunkDeg', 'leanDeg', 'trunk', 'shoulderY', ...Object.values(SHRINKS)].map(k => [k, of(f => f[k] ?? 0)])), ...Object.fromEntries([['hip', f => f.hip], ...['wrist', 'ankle'].map(n => [n, f => gripOf(f, n)])].map(([n, get]) => [n, {x: of(f => get(f).x), y: of(f => get(f).y)}]))};
 }
 
 // Got up, or let go and moved away. Machines keep the body in one place, so a set can end while the person is still in the picture.
 export function inPlace(f, stance, {stays = {}}) {
   if (stays.trunkDeg && Math.abs(turn(f.trunkDeg - stance.trunkDeg)) > stays.trunkDeg) return false;
-  if (f.hipDeg > stays.hipDeg) return false;
+  if (f.hipDeg > stays.hipDeg || f.kneeDeg < stays.kneeDeg) return false;
   const far = (a, b) => dist(a, b) / stance.trunk * 100;
-  return !(far(f.hip, stance.hip) > stays.hipPct) && !(stays.footPct && far(gripOf(f, 'ankle'), stance.ankle) > stays.footPct);
+  return !(far(f.hip, stance.hip) > stays.hipPct) && !(stays.handPct && f.joints.wrist.v >= MIN_VISIBILITY && far(gripOf(f, 'wrist'), stance.wrist) > stays.handPct) && !(stays.footPct && far(gripOf(f, 'ankle'), stance.ankle) > stays.footPct);
 }
 
 // The body as whole numbers for drawing: facing right, y up, trunk 100 long, the hip of the first pose at 0. Joints that were not seen are left out.
@@ -84,10 +92,12 @@ function poseOf(f, from, spec) {
 const most = (f, value) => held(f, value, HOLD), least = (f, value) => -held(f, x => -value(x), HOLD);
 // Everything an exercise can be judged by. f: the pictures of one rep. low and top: the pictures at its two ends. moving: without the rest before the rep. lead: from a moment before the rep to its far end.
 // The start side is read on the way back: how a rep began is how the one before it ended.
+const signalMost = ({f, spec, stance, top, sign}) => most(sign < 0 ? f.filter(x => x.t >= top.t) : f, signalOf(spec, stance)), signalLeast = ({f, spec, stance, top, sign}) => least(sign > 0 ? f.filter(x => x.t >= top.t) : f, signalOf(spec, stance));
 const MEASURES = {
-  bentDeg: ({f, spec, top, sign}) => least(sign > 0 ? f.filter(x => x.t >= top.t) : f, x => x[spec.signal]),
-  straightDeg: ({f, spec, top, sign}) => most(sign < 0 ? f.filter(x => x.t >= top.t) : f, x => x[spec.signal]),
-  dropPct: ({f, stance}) => most(f, x => (1 - x.legHeight / stance.legHeight) * 100),
+  bentDeg: signalLeast, straightDeg: signalMost, // how far the signal goes at each end
+  narrowPct: signalLeast, widePct: signalMost, leftPct: signalLeast, dropPct: signalMost, closePct: signalMost, toHandsPct: signalMost,
+  leanDeg: ({f}) => most(f, x => x.leanDeg),
+  driftDeg: ({moving}) => most(moving, x => x.armDeg) - least(moving, x => x.armDeg), // how much the upper arm swings along
   swayDeg: ({moving, low}) => { const from = low.trunkDeg; return most(moving, x => turn(x.trunkDeg - from)) - least(moving, x => turn(x.trunkDeg - from)); },
   sagDeg: ({moving}) => Math.max(0, held(moving, x => -x.lineDeg, KEPT)),
   pikeDeg: ({moving}) => Math.max(0, held(moving, x => x.lineDeg, KEPT)),
@@ -138,7 +148,12 @@ function judge(spec, stance, settings, sign, {all, low, top, lead}, n) {
 }
 
 // The one number that goes out and back.
-export const signalOf = (spec, stance) => spec.signal === 'dropPct' ? x => (1 - x.legHeight / stance.legHeight) * 100 : x => x[spec.signal];
+export function signalOf({signal}, stance) {
+  // The hands hold on to something that does not move, and the body often covers them. So the place they had at the start is used.
+  if (signal === 'toHandsPct') return x => (1 - (x.shoulderY - stance.wrist.y) / (stance.shoulderY - stance.wrist.y)) * 100;
+  const length = SHRINKS[signal];
+  return length ? x => (1 - x[length] / stance[length]) * 100 : x => x[signal];
+}
 // Leg presses start with the legs straight on one machine and bent on the next, so that is read from the start position.
 const directionOf = (spec, stance) => spec.start === 'straight' ? -1 : spec.start === 'bent' ? 1 : stance[spec.signal] > 115 ? -1 : 1;
 
@@ -153,7 +168,7 @@ const LEAD = 0.7; // seconds kept from before the rep. Longer, and settling down
 export function createCounter(spec, stance, settings = makeSettings(spec)) {
   const sign = directionOf(spec, stance), raw = signalOf(spec, stance), at = x => sign * raw(x);
   // Hands or feet start and end a rep where they were at the start of the set. Letting go to drink, or standing up, is not a rep.
-  const close = (a, b) => dist(a, b) <= 0.8 * stance.trunk, holding = x => !spec.grip || close(gripOf(x, spec.grip), stance[spec.grip]);
+  const close = (a, b) => dist(a, b) <= 0.8 * stance.trunk, holding = x => !spec.grip || x.joints[spec.grip].v < MIN_VISIBILITY || close(gripOf(x, spec.grip), stance[spec.grip]);
   const tops = [], usual = x => { // and hands go, at the far end, where the reps before it went
     if (spec.grip !== 'wrist' || tops.length < 3) return true;
     return close(gripOf(x, spec.grip), {x: median(tops.map(p => p.x)), y: median(tops.map(p => p.y))});
@@ -199,5 +214,28 @@ export function createCounter(spec, stance, settings = makeSettings(spec)) {
     },
     // The set is over: a rep that was back but had not come to rest yet still counts.
     finish: () => dip && back(dip) >= BACK ? finishRep() : null,
+  };
+}
+
+// Holding still, as in a plank. Every ten seconds are judged and returned like a rep, with sec for how long they lasted. Seconds out of place do not count.
+const PART_SEC = 10, WOBBLE_SEC = 1.5; // a hip that dips for less than this is not a fault
+export function createHold(spec, stance, settings = makeSettings(spec)) {
+  let part = [], sec = 0, before = 0, last = null, count = 0;
+  const judgePart = () => {
+    const off = side => Math.max(0, held(part, x => side * x.lineDeg, WOBBLE_SEC)), rep = {n: ++count, clear: true, sec: Math.round(sec), sagDeg: off(-1), pikeDeg: off(1)};
+    const line = rep.pikeDeg > rep.sagDeg ? rep.pikeDeg : -rep.sagDeg, shown = part.reduce((a, x) => Math.abs(x.lineDeg - line) < Math.abs(a.lineDeg - line) ? x : a);
+    rep.pose = [poseOf(part[0], part[0], spec), poseOf(shown, part[0], spec)];
+    rep.flags = spec.rules.filter(r => broken(r, rep, settings.limits[r.id])).map(r => r.id);
+    before += rep.sec; part = []; sec = 0;
+    return rep;
+  };
+  return {
+    push(f) {
+      if (f.seen) { if (last?.seen) sec += Math.min(0.5, f.t - last.t); part.push(f); }
+      last = f;
+      return sec >= PART_SEC ? judgePart() : null;
+    },
+    finish: () => sec >= 1 ? judgePart() : null,
+    seconds: () => before + Math.floor(sec),
   };
 }

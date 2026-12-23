@@ -138,7 +138,7 @@ h3{font-size:16px;margin:18px 0 4px}#forget{margin-top:12px}
     <h2>紀錄</h2>
     <ol id="sets"></ol>
     <button id="more" hidden>顯示全部</button>
-    <p class="note">右邊的數字是沒有明顯問題的下數／總下數。紀錄只存在這支手機。很多天沒開網頁，iPhone 可能會清掉。想長期保存，就先加到主畫面，以後都從那裡開。瀏覽器裡的舊紀錄不會跟過去。</p>
+    <p class="note">右邊的數字是沒有明顯問題的下數／總下數，棒式是秒數。紀錄只存在這支手機。很多天沒開網頁，iPhone 可能會清掉。想長期保存，就先加到主畫面，以後都從那裡開。瀏覽器裡的舊紀錄不會跟過去。</p>
   </section>
   <section>
     <details id="how"><summary>怎麼用</summary>
@@ -206,10 +206,10 @@ function pick(i) {
   const r = shown.reps[i], ex = records.exerciseOf(shown), words = records.wordsFor(ex);
   picked = i;
   shown.reps.forEach((_, k) => $('chart').children[k].toggleAttribute('data-on', k === i));
-  $('chart').setAttribute('aria-valuenow', r.n); $('chart').setAttribute('aria-valuetext', `第 ${r.n} 下，${records.verdictText(r, ex)}${r.clear ? `，${words.spoken(r)}` : ''}`);
+  $('chart').setAttribute('aria-valuenow', r.n); $('chart').setAttribute('aria-valuetext', `${records.whichText(r, ex)}，${records.verdictText(r, ex)}${r.clear ? `，${words.spoken(r)}` : ''}`);
   $('before').disabled = !i; $('after').disabled = i === shown.reps.length - 1;
   $('verdict').className = kind(r);
-  $('verdict').replaceChildren(el('small', '', `第 ${r.n} 下`), records.verdictText(r, ex), ...r.clear ? [] : [el('small', '', records.repText(r, ex))]);
+  $('verdict').replaceChildren(el('small', '', records.whichText(r, ex)), records.verdictText(r, ex), ...r.clear ? [] : [el('small', '', records.repText(r, ex))]);
   $('body').hidden = $('legend').hidden = !r.clear;
   if (!r.clear) return;
   drawRep(ex, r); $('body').className = r.flags.includes('balance') ? 'off' : '';
@@ -221,16 +221,16 @@ function showResult(s) {
   if (!s) return;
   const sum = records.summarize(s), ex = records.exerciseOf(s), words = records.wordsFor(ex);
   $('name').textContent = ex.name;
-  $('headline').replaceChildren(...sum.count ? [el('b', '', `${sum.count} 下`), el('span', 'pause', '，'), records.goodText(sum)] : [`這組沒有數到${ex.kind === 'squat' ? '深蹲' : '動作'}`]);
-  $('common').replaceChildren(...sum.problems.map(p => el('span', p.id, `${p.label} ${p.n} 下`)));
+  $('headline').replaceChildren(...sum.count ? [el('b', '', `${sum.count} ${sum.per}`), el('span', 'pause', '，'), records.goodText(sum)] : [`這組沒有數到${ex.kind === 'squat' ? '深蹲' : '動作'}`]);
+  $('common').replaceChildren(...sum.problems.map(p => el('span', p.id, `${p.label} ${p.n} ${sum.per}`)));
   $('average').textContent = sum.average;
   $('slow').hidden = !sum.count || s.pictures / s.sec >= SLOW;
   $('slow').textContent = `這組每秒只看了 ${Math.floor(s.pictures / s.sec)} 張，太慢，結果不可靠。${store.model === 'heavy' ? '請到設定把模型改回標準。' : '關掉其他 App，讓手機涼一下再試。'}`;
   $('reps').hidden = !sum.count;
-  $('key').replaceChildren(words.chart.text, el('span', '', words.chart.limit)); $('longer').textContent = `越長${words.chart.longer}。紅色有問題，空心的看不清楚。`; $('legend').textContent = words.legend;
+  $('key').replaceChildren(words.chart.text, ...words.chart.limit ? [el('span', '', words.chart.limit)] : []); $('longer').textContent = `越長${words.chart.longer}。紅色有問題，空心的看不清楚。`; $('legend').textContent = words.legend;
   $('chart').replaceChildren(...bars(s), Object.assign(el('div', ''), {id: 'target'}));
-  $('chart').style.setProperty('--target', `${words.target(s.settings)}%`);
-  $('chart').setAttribute('aria-valuemin', 1); $('chart').setAttribute('aria-valuemax', sum.count);
+  const target = words.target(s.settings); $('target').hidden = target === null; $('chart').style.setProperty('--target', `${target}%`);
+  $('chart').setAttribute('aria-valuemin', 1); $('chart').setAttribute('aria-valuemax', s.reps.length);
   if (sum.count) pick(Math.max(0, s.reps.findIndex(r => r.clear && r.flags.length))); // open on the first problem
   $('claude').hidden = !sum.count;
   $('remove').hidden = !store.sets.some(x => x.id === s.id); // a set without reps is shown but not kept
@@ -247,7 +247,7 @@ function showSaved() {
     const sum = records.summarize(s), {name} = records.exerciseOf(s);
     const [day, time] = records.dateText(s.id).split(' ');
     const row = el('button', '', el('time', '', day, el('small', '', time)), el('span', 'did', name, el('span', 'bars', ...bars(s))), el('span', 'score', sum.good, el('small', '', ` / ${sum.count}`)));
-    row.setAttribute('aria-label', `${records.dateText(s.id)}，${name}，${sum.count} 下，${records.goodText(sum)}。${sum.average}`);
+    row.setAttribute('aria-label', `${records.dateText(s.id)}，${name}，${sum.count} ${sum.per}，${records.goodText(sum)}。${sum.average}`);
     row.setAttribute('aria-current', s.id === shown?.id);
     row.onclick = () => { showResult(s); showSaved(); $('result').scrollIntoView({behavior: 'smooth'}); };
     return el('li', '', row);
@@ -256,7 +256,7 @@ function showSaved() {
   $('whose').textContent = `我的基準：${ex.name}`;
   $('baseline').textContent = baseline && !fits ? `用 ${records.dateText(baseline.id)} 那組，但那組用的是${records.modelText[baseline.model]}模型，現在不會用到。換回去，或用現在的模型重設一次。` : baseline
     ? `用 ${records.dateText(baseline.id)} 那組。${records.wordsFor(ex).baseline(baseline)}換位置架手機、換鞋子，最好重設一次。`
-    : `還沒有。做一組你覺得標準的動作，至少 ${BASELINE_MIN_REPS} 下，再按「設為我的基準」。每個動作分開設。${ex.kind === 'squat' ? '沒有基準時，腳跟離地只抓得到很明顯的。' : ''}`;
+    : `還沒有。做一組你覺得標準的動作，至少 ${ex.hold ? '50 秒' : `${BASELINE_MIN_REPS} 下`}，再按「設為我的基準」。每個動作分開設。${ex.kind === 'squat' ? '沒有基準時，腳跟離地只抓得到很明顯的。' : ''}`;
   $('forget').hidden = !baseline;
 }
 
@@ -382,11 +382,13 @@ const PHASES = {
     if (seen) { s.seenAt = f.t; s.clearPictures++; s.upToSeen = {sec: f.t - s.began, pictures: s.pictures, clearPictures: s.clearPictures, trace: s.trace.length}; }
     if (f.t - s.seenAt > LEFT_SEC) return finish(inView ? '離開位置' : '離開畫面');
     const rep = s.counter.push(seen ? {t: f.t, ...f.m} : {t: f.t, seen: false});
+    if (s.ex.hold) $('big').textContent = s.counter.seconds();
     if (!rep) return;
     s.reps.push(rep); saveStore(records.withSet(store, toRecord(s, '頁面關閉')));
     const cue = pickCue(rep, s.lastCue, s.ex.rule); s.lastCue = cue?.id ?? null;
-    $('big').textContent = rep.n; show(rep.flags.length ? (cue ?? s.ex.rule(rep.flags[0])).short : '', kind(rep)); // a repeated problem stays on screen without being said again
-    speak(cue ? `${rep.n}，${cue.say}` : String(rep.n));
+    const count = s.ex.hold ? s.counter.seconds() : rep.n;
+    $('big').textContent = count; show(rep.flags.length ? (cue ?? s.ex.rule(rep.flags[0])).short : '', kind(rep)); // a repeated problem stays on screen without being said again
+    speak(`${count}${s.ex.hold ? ' 秒' : ''}${cue ? `，${cue.say}` : ''}`);
   },
 };
 
@@ -430,7 +432,7 @@ function finish(reason) {
   showResult(done); showSaved(); $('again').hidden = false;
   if (!saved) $('status').textContent = '這支手機不讓網頁存紀錄，要留就先複製數據。';
   $('result').scrollIntoView();
-  speak(`結束，${sum.count} 下` + (sum.count ? `，${records.goodText(sum)}` : '') + (worst ? `。最常見的是${worst.label}` : ''));
+  speak(`結束，${sum.count} ${sum.per}` + (sum.count ? `，${records.goodText(sum)}` : '') + (worst ? `。最常見的是${worst.label}` : ''));
 }
 
 // The next set loads a fresh model.
