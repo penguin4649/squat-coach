@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <!-- Lets the page fetch only its own files. MediaPipe otherwise posts usage statistics to Google every minute. -->
 <meta http-equiv="Content-Security-Policy" content="connect-src 'self' blob:">
-<title>深蹲教練</title>
+<title>動作教練</title>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#1746d1">
 <link rel="manifest" href="manifest.webmanifest">
@@ -55,7 +55,8 @@ body[data-state=countdown] #big{inset:0 0 var(--band);display:grid;place-items:c
 #rep button{font-size:24px;padding:0;min-height:52px}
 #rep p{margin:0;font-weight:700;font-size:18px;line-height:1.35}#rep p.flags{color:var(--bad)}#rep p small{display:block;font-weight:500;font-size:14px;color:var(--soft)}
 #body{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px;align-items:center;margin-top:14px}
-#body .figure{--limb:var(--ink);max-width:260px;margin:auto}#body .figure .force{stroke:#b98300}#body .figure .force-top{fill:#b98300}
+#body .figure{--limb:var(--ink);max-width:260px;max-height:290px;margin:auto}
+#mascot{height:188px}#body .figure .force{stroke:#b98300}#body .figure .force-top{fill:#b98300}
 #body.off .figure .force{stroke:var(--bad)}#body.off .figure .force-top{fill:var(--bad)}
 #numbers{margin:0;display:grid;gap:0}
 #numbers div{display:flex;justify-content:space-between;align-items:baseline;gap:8px;padding:8px 0;border-bottom:1px solid var(--line)}#numbers div:last-child{border:0}
@@ -66,12 +67,15 @@ body[data-state=countdown] #big{inset:0 0 var(--band);display:grid;place-items:c
 #actions button{flex:1 1 40%;padding-inline:8px}
 #status:not(:empty){margin-top:12px}
 
+#name{font-weight:600;margin-bottom:4px}#longer{margin-top:8px}
+
 /* Past sets */
 #sets{list-style:none;margin:0 -8px;padding:0}
 #sets button{display:grid;grid-template-columns:4.6em 1fr auto;gap:0 14px;align-items:center;width:100%;min-height:62px;padding:8px;background:none;text-align:left;font-weight:400}
 #sets button[aria-current=true]{background:var(--fill)}
 #sets time{line-height:1.3;font-weight:600;font-variant-numeric:tabular-nums}#sets time small{display:block;font-weight:400;color:var(--soft);font-size:14px}
 #sets .score{font:700 20px/1 var(--num);font-variant-numeric:tabular-nums;min-width:2.9em;text-align:right}#sets .score small{font-size:15px;font-weight:500;color:var(--soft)}
+.did{font-size:14px;color:var(--soft)}
 .bars{display:flex;gap:2px;height:36px;border-top:2px solid var(--line)}
 .bars i{flex:0 1 9px;margin:0;border-radius:0 0 3px 3px}.bars i.unclear{border-width:1px}
 :is(.bars,#chart):has(i:nth-child(26)){gap:0} /* long sets: the gaps alone would fill the width */
@@ -83,7 +87,7 @@ details>summary::after{content:"";width:10px;height:10px;margin-right:4px;border
 details[open]>summary::after{transform:rotate(225deg) translate(-3px,-3px)}details[open]>summary{margin-bottom:8px}
 
 .set label{display:grid;grid-template-columns:5.4em 1fr;align-items:center;gap:12px;padding:8px 0;border-bottom:1px solid var(--line);font-weight:600}
-.set select{appearance:none;-webkit-appearance:none;border:0;width:100%;color:var(--ink);padding-right:38px;text-overflow:ellipsis;background:var(--fill) no-repeat right 14px center/12px url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 8'%3E%3Cpath d='M1 1l5 5 5-5' fill='none' stroke='%237a86a6' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E")}
+:is(.set,.hero) select{appearance:none;-webkit-appearance:none;border:0;width:100%;color:var(--ink);padding-right:38px;text-overflow:ellipsis;background:var(--fill) no-repeat right 14px center/12px url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 8'%3E%3Cpath d='M1 1l5 5 5-5' fill='none' stroke='%237a86a6' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E")}
 h3{font-size:16px;margin:18px 0 4px}#forget{margin-top:12px}
 </style>
 </head>
@@ -93,10 +97,12 @@ h3{font-size:16px;margin:18px 0 4px}#forget{margin-top:12px}
   <canvas id="view"></canvas>
   <div id="intro" class="top">
     <div class="words">
-      <h1>深蹲<br>教練</h1>
-      <p>從側面拍，自動計次，每下提醒最重要的一件事。</p>
+      <h1>動作<br>教練</h1>
+      <p>手機拍著你做，自動計次，每下提醒最重要的一件事。</p>
     </div>
     <svg id="mascot" class="figure" viewBox="-120 -410 290 422" aria-hidden="true"></svg>
+    <label id="choose">動作<select id="exercise"></select></label>
+    <p id="place"></p>
     <p id="error" class="error" role="alert" hidden></p>
     <button class="main" id="start">開始一組</button>
     <p id="progress" class="progress" role="status"></p>
@@ -110,17 +116,18 @@ h3{font-size:16px;margin:18px 0 4px}#forget{margin-top:12px}
 </section>
 <main>
   <section id="result" hidden>
+    <p class="note" id="name"></p>
     <div id="top"><h2 id="headline"></h2><button class="main" id="again">再做一組</button></div>
     <p class="note" id="common"></p>
     <p class="note" id="average"></p>
     <p id="slow" hidden></p>
     <div id="reps">
-      <p class="note" id="key">每一下蹲多深<span>深度目標</span></p>
+      <p class="note" id="key"></p>
       <div id="chart" role="slider" tabindex="0" aria-label="看哪一下"></div>
-      <p class="note" style="margin-top:8px">越長蹲得越深。紅色有問題，空心的看不清楚。</p>
+      <p class="note" id="longer"></p>
       <div id="rep"><button id="before" aria-label="上一下">‹</button><p id="verdict"></p><button id="after" aria-label="下一下">›</button></div>
       <div id="body"><svg id="figure" class="figure" viewBox="-120 -345 290 357" aria-hidden="true"></svg><dl id="numbers"></dl></div>
-      <p class="note" id="legend">小人是照這一下量到的角度畫的。虛線是水平，直線是重心。重心 0% 是腳跟，100% 是腳尖，誤差大。</p>
+      <p class="note" id="legend"></p>
     </div>
     <div id="actions">
       <button id="claude">複製給 Claude 總結</button><button id="learn">設為我的基準</button><button id="copy">複製數據</button><button id="remove" class="plain danger">刪除這組</button>
@@ -136,30 +143,31 @@ h3{font-size:16px;margin:18px 0 4px}#forget{margin-top:12px}
   <section>
     <details id="how"><summary>怎麼用</summary>
     <ol class="how">
-      <li>手機架在髖部高度，擺正，離你 2.5 到 3 公尺。</li>
+      <li>在最上面選動作，照上面寫的位置架手機。手機要擺正。</li>
       <li>關掉靜音模式，音量調大。按下開始會說「準備」，沒聽到就先檢查音量。</li>
-      <li>穿貼身一點的衣服，腳要看得到。走到定點，側面對著鏡頭站直。位置對了會自動倒數。</li>
-      <li>做完直接走出畫面，5 秒後自動結束。</li>
+      <li>穿貼身一點的衣服。走到定點，照畫面說的擺好開始的姿勢。位置對了會自動開始。</li>
+      <li>做完直接走出畫面，或離開器材，5 秒後自動結束。</li>
     </ol></details>
   </section>
   <section>
     <h2>設定</h2>
     <div class="set">
       <label>鏡頭<select id="facing"><option value="user">前鏡頭</option><option value="environment">後鏡頭</option></select></label>
-      <label>深度目標<select id="depth"><option value="30">半蹲就好</option><option value="10">大腿大約水平</option><option value="0">水平或更低</option></select></label>
+      <label>深蹲深度<select id="depth"><option value="30">半蹲就好</option><option value="10">大腿大約水平</option><option value="0">水平或更低</option></select></label>
       <label>模型<select id="model"><option value="full">標準</option><option value="heavy">精準（多下載 21 MB，比較慢）</option></select></label>
     </div>
-    <h3>我的基準</h3>
+    <h3 id="whose"></h3>
     <p class="note" id="baseline"></p>
     <button id="forget" hidden>取消基準</button>
   </section>
-  <p class="note">判斷門檻是起始值，不是醫學或教練標準，只當輔助。會痛就停，找專業人員看。影像只在手機上處理，不上傳、不錄影。<br><a href="check.html">用影片檢查角度準不準</a>　<a href="phase0/">手機效能測試</a></p>
+  <p class="note">判斷門檻是起始值，不是醫學或教練標準，只當輔助。圓背、膝蓋鎖死、肌肉有沒有出力，這裡都看不出來。會痛就停，找專業人員看。影像只在手機上處理，不上傳、不錄影。<br><a href="check.html">用影片檢查角度準不準</a>　<a href="phase0/">手機效能測試</a></p>
 </main>
 <script type="module">
 import {loadLandmarker} from './model.js';
-import {measure, nearSide, checkSetup, makeStance, createCounter, pickCue, makeSettings, offBalance, ruleById, BASELINE_MIN_REPS, REP_THIGH} from './squat.js';
+import {pickCue, offBalance, BASELINE_MIN_REPS, REP_THIGH} from './squat.js';
+import {EXERCISES, GROUPS, exerciseById, example} from './exercises.js';
 import * as records from './records.js';
-import {figure, drawn, between, STANDING, PARALLEL} from './figure.js';
+import {figure, drawn, body, between, STANDING, PARALLEL} from './figure.js';
 
 const LEFT_SEC = 5, SETS_SHOWN = 10;
 const SLOW = 8; // pictures per second. Real recordings thinned to fewer than this were judged wrong
@@ -187,62 +195,68 @@ const fail = text => { $('error').textContent = text; $('error').hidden = !text;
 const el = (tag, className, ...children) => { const e = document.createElement(tag); e.className = className; e.append(...children); return e; };
 const kind = r => !r.clear ? 'unclear' : records.isGood(r) ? 'good' : 'flags';
 
-// Bars hang down from standing, so a longer bar is a deeper squat.
-const deep = depthDeg => `${Math.min(100, Math.max(8, (45 - depthDeg) / 70 * 100))}%`;
-const bar = r => { const i = el('i', kind(r)); i.style.setProperty('--deep', r.clear ? deep(r.depthDeg) : '14%'); return i; };
+const bars = s => { const w = records.wordsFor(records.exerciseOf(s)); return s.reps.map(r => { const i = el('i', kind(r)); i.style.setProperty('--deep', r.clear ? `${w.bar(r)}%` : '14%'); return i; }); };
 
+function drawRep(ex, r) {
+  if (ex.kind === 'squat') { $('figure').setAttribute('viewBox', '-120 -345 290 357'); $('figure').innerHTML = figure(drawn(r), {dots: !ex.balance}); return; }
+  const [ghost, pose] = r.pose, {viewBox, inside} = body(pose, {ghost});
+  $('figure').setAttribute('viewBox', viewBox); $('figure').innerHTML = inside;
+}
 function pick(i) {
-  const r = shown.reps[i];
+  const r = shown.reps[i], ex = records.exerciseOf(shown), words = records.wordsFor(ex);
   picked = i;
   shown.reps.forEach((_, k) => $('chart').children[k].toggleAttribute('data-on', k === i));
-  $('chart').setAttribute('aria-valuenow', r.n); $('chart').setAttribute('aria-valuetext', `第 ${r.n} 下，${records.verdictText(r)}${r.clear ? `，${records.depthText(r.depthDeg)}` : ''}`);
+  $('chart').setAttribute('aria-valuenow', r.n); $('chart').setAttribute('aria-valuetext', `第 ${r.n} 下，${records.verdictText(r, ex)}${r.clear ? `，${words.spoken(r)}` : ''}`);
   $('before').disabled = !i; $('after').disabled = i === shown.reps.length - 1;
   $('verdict').className = kind(r);
-  $('verdict').replaceChildren(el('small', '', `第 ${r.n} 下`), records.verdictText(r), ...r.clear ? [] : [el('small', '', records.repText(r))]);
+  $('verdict').replaceChildren(el('small', '', `第 ${r.n} 下`), records.verdictText(r, ex), ...r.clear ? [] : [el('small', '', records.repText(r, ex))]);
   $('body').hidden = $('legend').hidden = !r.clear;
   if (!r.clear) return;
-  $('figure').innerHTML = figure(drawn(r)); $('body').className = r.flags.includes('balance') ? 'off' : '';
-  $('numbers').replaceChildren(...records.numbers(r).map(({name, value, bad}) => el('div', bad ? 'flags' : '', el('dt', '', name), el('dd', '', value))));
+  drawRep(ex, r); $('body').className = r.flags.includes('balance') ? 'off' : '';
+  $('numbers').replaceChildren(...words.numbers(r).map(({name, value, bad}) => el('div', bad ? 'flags' : '', el('dt', '', name), el('dd', '', value))));
 }
 
 function showResult(s) {
   shown = s; $('result').hidden = !s; $('status').textContent = ''; $('again').hidden = true;
   if (!s) return;
-  const sum = records.summarize(s);
-  $('headline').replaceChildren(...sum.count ? [el('b', '', `${sum.count} 下`), el('span', 'pause', '，'), records.goodText(sum)] : ['這組沒有數到深蹲']);
+  const sum = records.summarize(s), ex = records.exerciseOf(s), words = records.wordsFor(ex);
+  $('name').textContent = ex.name;
+  $('headline').replaceChildren(...sum.count ? [el('b', '', `${sum.count} 下`), el('span', 'pause', '，'), records.goodText(sum)] : ['這組沒有數到動作']);
   $('common').replaceChildren(...sum.problems.map(p => el('span', p.id, `${p.label} ${p.n} 下`)));
-  $('average').textContent = records.averageText(sum);
+  $('average').textContent = sum.average;
   $('slow').hidden = !sum.count || s.pictures / s.sec >= SLOW;
   $('slow').textContent = `這組每秒只看了 ${Math.floor(s.pictures / s.sec)} 張，太慢，結果不可靠。${store.model === 'heavy' ? '請到設定把模型改回標準。' : '關掉其他 App，讓手機涼一下再試。'}`;
   $('reps').hidden = !sum.count;
-  $('chart').replaceChildren(...s.reps.map(bar), Object.assign(el('div', ''), {id: 'target'}));
-  $('chart').style.setProperty('--target', deep(s.settings.depthLimitDeg));
+  $('key').replaceChildren(words.chart.text, el('span', '', words.chart.limit)); $('longer').textContent = `越長${words.chart.longer}。紅色有問題，空心的看不清楚。`; $('legend').textContent = words.legend;
+  $('chart').replaceChildren(...bars(s), Object.assign(el('div', ''), {id: 'target'}));
+  $('chart').style.setProperty('--target', `${words.target(s.settings)}%`);
   $('chart').setAttribute('aria-valuemin', 1); $('chart').setAttribute('aria-valuemax', sum.count);
   if (sum.count) pick(Math.max(0, s.reps.findIndex(r => r.clear && r.flags.length))); // open on the first problem
   $('claude').hidden = !sum.count;
   $('remove').hidden = !store.sets.some(x => x.id === s.id); // a set without reps is shown but not kept
-  $('learn').hidden = !records.baselineFrom(s) || store.baseline?.id === s.id;
-  if (!records.activeBaseline(store) && !$('learn').hidden) $('status').textContent = sum.good * 2 > sum.count ? '如果這組做得標準，按「設為我的基準」。之後會跟你自己比，判斷更準。'
+  $('learn').hidden = !records.baselineFrom(s) || store.baselines[ex.id]?.id === s.id;
+  if (!records.activeBaseline(store, ex.id) && !$('learn').hidden) $('status').textContent = sum.good * 2 > sum.count ? '如果這組做得標準，按「設為我的基準」。之後會跟你自己比，判斷更準。'
     : '這組多半有問題。設為基準後，同樣的情況就不再提醒，所以確定動作標準才設。';
 }
 
 function showSaved() {
-  const {sets, baseline} = store;
+  const {sets} = store, ex = exerciseById(store.exercise), baseline = store.baselines[ex.id];
   $('history').hidden = !sets.length;
   $('more').hidden = showAll || sets.length <= SETS_SHOWN;
   $('sets').replaceChildren(...sets.slice(0, showAll ? undefined : SETS_SHOWN).map(s => {
-    const sum = records.summarize(s), bars = el('span', 'bars', ...s.reps.map(bar));
+    const sum = records.summarize(s), {name} = records.exerciseOf(s);
     const [day, time] = records.dateText(s.id).split(' ');
-    const row = el('button', '', el('time', '', day, el('small', '', time)), bars, el('span', 'score', sum.good, el('small', '', ` / ${sum.count}`)));
-    row.setAttribute('aria-label', `${records.dateText(s.id)}，${sum.count} 下，${records.goodText(sum)}。${records.averageText(sum)}`);
+    const row = el('button', '', el('time', '', day, el('small', '', time)), el('span', 'did', name, el('span', 'bars', ...bars(s))), el('span', 'score', sum.good, el('small', '', ` / ${sum.count}`)));
+    row.setAttribute('aria-label', `${records.dateText(s.id)}，${name}，${sum.count} 下，${records.goodText(sum)}。${sum.average}`);
     row.setAttribute('aria-current', s.id === shown?.id);
     row.onclick = () => { showResult(s); showSaved(); $('result').scrollIntoView({behavior: 'smooth'}); };
     return el('li', '', row);
   }));
-  const limits = makeSettings(0, baseline), fits = records.activeBaseline(store);
+  const fits = records.activeBaseline(store, ex.id);
+  $('whose').textContent = `我的基準：${ex.name}`;
   $('baseline').textContent = baseline && !fits ? `用 ${records.dateText(baseline.id)} 那組，但那組用的是${records.modelText[baseline.model]}模型，現在不會用到。換回去，或用現在的模型重設一次。` : baseline
-    ? `用 ${records.dateText(baseline.id)} 那組。前傾超過 ${Math.round(limits.leanLimitDeg)}° 或腳跟比那組多抬小腿長的 5% 才提醒。換位置架手機、換鞋子，最好重設一次。`
-    : `還沒有。做一組你覺得標準的動作，至少 ${BASELINE_MIN_REPS} 下，再按「設為我的基準」。沒有基準時，腳跟離地只抓得到很明顯的。`;
+    ? `用 ${records.dateText(baseline.id)} 那組。${records.wordsFor(ex).baseline(baseline)}換位置架手機、換鞋子，最好重設一次。`
+    : `還沒有。做一組你覺得標準的動作，至少 ${BASELINE_MIN_REPS} 下，再按「設為我的基準」。每個動作分開設。${ex.kind === 'squat' ? '沒有基準時，腳跟離地只抓得到很明顯的。' : ''}`;
   $('forget').hidden = !baseline;
 }
 
@@ -288,29 +302,50 @@ const cameraHelp = e => e?.name === 'NotAllowedError' ? '鏡頭沒有開啟。�
 
 // ---- One set ----
 
-function draw(points, m, balanceRef) {
+const LIMBS = [['ear', 'shoulder', 'hip', 'knee', 'ankle', 'heel', 'toe'], ['shoulder', 'elbow', 'wrist']];
+function draw(m, {ex, balanceRef}) {
   const w = view.width, h = view.height;
   ctx.drawImage(cam, 0, 0, w, h);
   if (!m) return;
   const at = p => [p.x * h, p.y * h], j = m.joints, thick = Math.max(5, h / 110); // measure() works in units of picture height
   const line = color => { ctx.lineWidth = thick * 1.9; ctx.strokeStyle = '#0a102499'; ctx.stroke(); ctx.lineWidth = thick; ctx.strokeStyle = color; ctx.stroke(); };
   ctx.lineCap = ctx.lineJoin = 'round';
+  const dot = (color, p, r) => { ctx.fillStyle = color; ctx.beginPath(); ctx.arc(...at(p), r, 0, 7); ctx.fill(); };
+  if (ex.kind === 'cycle') {
+    // Only what the model really sees: a machine often hides the rest.
+    const halves = m.others ? [j, m.others] : [j], limbs = halves.flatMap(half => LIMBS.map(limb => limb.filter(n => n !== 'ear' || !m.others).map(n => half[n])));
+    if (m.others) limbs.push(...['shoulder', 'hip'].map(n => halves.map(half => half[n])));
+    for (const limb of limbs) {
+      ctx.beginPath(); let on = false;
+      for (const p of limb) { if (p.v < 0.5) { on = false; continue; } if (on) ctx.lineTo(...at(p)); else ctx.moveTo(...at(p)); on = true; }
+      line('#fff');
+    }
+    for (const half of halves) if (half[ex.joint].v >= 0.5) dot('#ffd21f', half[ex.joint], h / 50);
+    return;
+  }
   ctx.beginPath(); ctx.moveTo(...at(j.ear));
   for (const n of ['shoulder', 'hip', 'knee', 'ankle', 'heel', 'toe']) ctx.lineTo(...at(j[n]));
   line('#fff');
+  if (!ex.balance) return dot('#ffd21f', j[ex.joint], h / 50);
   // Line of force: from the body's centre of mass straight down to the foot.
-  const color = ctx.fillStyle = balanceRef !== null && m.thighDeg < REP_THIGH && offBalance(m.balancePct, balanceRef) ? '#ff4a3d' : '#ffd21f';
+  const color = balanceRef !== null && m.thighDeg < REP_THIGH && offBalance(m.balancePct, balanceRef) ? '#ff4a3d' : '#ffd21f';
   const [x, y] = at(m.com);
   ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x, Math.max(at(j.heel)[1], at(j.toe)[1])); line(color);
-  ctx.beginPath(); ctx.arc(x, y, h / 60, 0, 7); ctx.fill();
+  dot(color, m.com, h / 60);
 }
 
 const nextFrame = cb => cam.requestVideoFrameCallback ? cam.requestVideoFrameCallback(cb) : requestAnimationFrame(cb);
 
+const moved = (s, m) => Math.abs(s.ex.number(m) - s.number) > s.ex.drift;
+function begin(s, t) {
+  s.stance = s.ex.stance(s.still); s.counter = s.ex.counter(s.stance, s.settings);
+  if (s.ex.balance) s.balanceRef = s.settings.balanceRef ?? s.stance.balancePct;
+  s.began = s.seenAt = t; setState(s.phase = 'active'); speak('開始');
+}
 // Each phase handles one picture and may move to the next phase.
 const PHASES = {
   setup(s, f) {
-    const list = checkSetup(f.points, f.aspect, {brightness: brightness(), rollDeg: tilt?.rollDeg ?? null, pitchDeg: tilt?.pitchDeg ?? null});
+    const list = s.ex.check(f.points, f.aspect, {brightness: brightness(), rollDeg: tilt?.rollDeg ?? null, pitchDeg: tilt?.pitchDeg ?? null});
     const bad = list.find(c => !c.ok);
     // One thing to fix at a time, as spoken. A full list would cover the person, and ask for opposite things when nobody is there.
     $('setup').replaceChildren(...bad ? [el('li', '', bad.say)] : [], ...list.filter(c => !c.measured).map(c => el('li', 'unknown', `${c.label}（沒有量到）`)));
@@ -321,34 +356,36 @@ const PHASES = {
       if (f.t - s.badSince > 1.5 && f.t - s.hintAt > 6) { s.hintAt = f.t; speak(bad.say); }
       return;
     }
-    s.badId = null; s.goodSince ??= f.t;
+    s.badId = null;
+    s.side = s.ex.side(f.points);
+    const m = s.ex.look(f.points, f.aspect, s.side);
+    if (s.goodSince === null || moved(s, m)) { s.goodSince = f.t; s.number = s.ex.number(m); s.still = []; }
+    s.still.push(m);
     if (f.t - s.goodSince < 1.5) return;
-    s.side = nearSide(f.points); s.still = []; s.countFrom = f.t; s.spoken = 4; s.wobble = null;
+    if (!s.ex.countdown) return begin(s, f.t);
+    s.still = []; s.countFrom = f.t; s.spoken = 4; s.wobble = null;
     setState(s.phase = 'countdown');
   },
   countdown(s, f) {
-    const standing = f.m?.seen && f.m.thighDeg > 70;
-    s.wobble = standing ? null : s.wobble ?? f.t;
+    const ready = f.m && s.ex.ready(f.m) && !moved(s, f.m);
+    s.wobble = ready ? null : s.wobble ?? f.t;
     if (s.wobble !== null && f.t - s.wobble > 0.5) { s.goodSince = null; s.badId = null; setState(s.phase = 'setup'); return; }
-    if (standing) s.still.push(f.m);
+    if (ready) s.still.push(f.m);
     const left = 3 - Math.floor(f.t - s.countFrom);
     if (left > 0) { if (left < s.spoken) { s.spoken = left; $('big').textContent = left; speak(String(left)); } return; }
-    const stance = makeStance(s.still);
-    s.balanceRef = s.settings.balanceRef ?? stance.balancePct;
-    s.counter = createCounter(stance, s.settings);
-    s.began = s.seenAt = f.t; setState(s.phase = 'active'); speak('開始');
+    begin(s, f.t);
   },
   active(s, f) {
-    const seen = !!f.m?.seen;
+    const inView = !!f.m?.seen, seen = inView && s.ex.inPlace(f.m, s.stance);
     s.pictures++;
-    while (s.trace.length <= (f.t - s.began) * 5) s.trace.push(seen ? Math.round(f.m.thighDeg) : 'x');
+    while (s.trace.length <= (f.t - s.began) * 5) s.trace.push(seen ? Math.round(s.ex.number(f.m)) : 'x');
     if (seen) { s.seenAt = f.t; s.clearPictures++; s.upToSeen = {sec: f.t - s.began, pictures: s.pictures, clearPictures: s.clearPictures, trace: s.trace.length}; }
-    if (f.t - s.seenAt > LEFT_SEC) return finish('離開畫面');
+    if (f.t - s.seenAt > LEFT_SEC) return finish(inView ? '離開位置' : '離開畫面');
     const rep = s.counter.push(seen ? {t: f.t, ...f.m} : {t: f.t, seen: false});
     if (!rep) return;
     s.reps.push(rep); saveStore(records.withSet(store, toRecord(s, '頁面關閉')));
-    const cue = pickCue(rep, s.lastCue); s.lastCue = cue?.id ?? null;
-    $('big').textContent = rep.n; show(rep.flags.length ? (cue ?? ruleById(rep.flags[0])).short : '', kind(rep)); // a repeated problem stays on screen without being said again
+    const cue = pickCue(rep, s.lastCue, s.ex.rule); s.lastCue = cue?.id ?? null;
+    $('big').textContent = rep.n; show(rep.flags.length ? (cue ?? s.ex.rule(rep.flags[0])).short : '', kind(rep)); // a repeated problem stays on screen without being said again
     speak(cue ? `${rep.n}，${cue.say}` : String(rep.n));
   },
 };
@@ -364,15 +401,15 @@ function loop(s, landmarker) {
     let points;
     try { points = landmarker.detectForVideo(cam, performance.now()).landmarks[0]; } catch (e) { return modelBroke(`辨識出錯：${e?.message || e}`); }
     const aspect = cam.videoWidth / cam.videoHeight;
-    const m = points ? measure(points, aspect, s.side ?? nearSide(points)) : null;
-    draw(points, m, s.balanceRef);
+    const m = points ? s.ex.look(points, aspect, s.phase === 'setup' ? s.ex.side(points) : s.side) : null;
+    draw(m, s);
     PHASES[s.phase](s, {t: now(), points, aspect, m});
   };
   nextFrame(step);
 }
 
 // Leaves out the seconds after the person walked off.
-const toRecord = ({id, model, settings, reps, trace, upToSeen}, reason) => ({id, reason, model, settings, reps, ...upToSeen, trace: trace.slice(0, upToSeen.trace)});
+const toRecord = ({id, ex, model, settings, reps, trace, upToSeen}, reason) => ({id, exercise: ex.id, reason, model, settings, reps, ...upToSeen, trace: trace.slice(0, upToSeen.trace)});
 
 function closeCamera() {
   stream?.getTracks().forEach(t => t.stop()); stream = null; cam.srcObject = null;
@@ -408,10 +445,10 @@ async function keepScreenOn(s) {
   if (set === s && !wake) wake = lock; else lock?.release().catch(() => {});
 }
 
-$('start').onclick = $('again').onclick = async () => {
+async function start(ex) {
   fail(''); setState('loading'); scrollTo(0, 0); $('progress').textContent = '開啟鏡頭';
   speak('準備'); // iPhone only allows later speech once a tap has started some
-  const s = set = {phase: 'setup', id: Date.now(), model: store.model, settings: makeSettings(Number(store.depth), records.activeBaseline(store)), hintAt: -10, pictures: 0, clearPictures: 0,
+  const s = set = {phase: 'setup', id: Date.now(), ex, model: store.model, settings: ex.settings(Number(store.depth), records.activeBaseline(store, ex.id)), goodSince: null, hintAt: -10, pictures: 0, clearPictures: 0,
     reps: [], trace: [], upToSeen: {sec: 0, pictures: 0, clearPictures: 0, trace: 0}, lastCue: null, balanceRef: null};
   watchTilt();
   try { await openCamera(store.facing); } catch (e) { set = null; closeCamera(); setState('idle'); return fail(cameraHelp(e)); }
@@ -423,7 +460,9 @@ $('start').onclick = $('again').onclick = async () => {
   view.className = store.facing === 'user' ? 'mirror' : '';
   keepScreenOn(s);
   setState('setup'); loop(s, landmarker);
-};
+}
+$('start').onclick = () => start(exerciseById(store.exercise));
+$('again').onclick = () => { $('exercise').value = shown.exercise; choose(); start(records.exerciseOf(shown)); };
 $('stop').onclick = () => finish('手動結束');
 document.addEventListener('visibilitychange', () => {
   if (!document.hidden) { if (set && !wake) keepScreenOn(set); } // the phone refuses while hidden, as when leaving during the download
@@ -435,18 +474,18 @@ async function copy(text, done) {
 }
 $('copy').onclick = () => copy(records.report(shown), '已複製');
 $('claude').onclick = () => copy(records.claudePrompt([shown, ...store.sets.filter(s => s.id < shown.id)]), '已複製，打開 Claude 貼上就好。只有數字，沒有影像。');
-// The baseline changed: refresh the page but stay on the same rep.
-function setBaseline(baseline) {
+// A baseline changed: refresh the page but stay on the same rep.
+function setBaseline(exercise, baseline) {
   const rep = picked, justDone = !$('again').hidden;
-  saveStore({...store, baseline}); showResult(shown);
+  saveStore({...store, baselines: {...store.baselines, [exercise]: baseline}}); showResult(shown);
   if (shown?.reps.length) pick(rep);
   $('again').hidden = !justDone;
 }
 $('learn').onclick = () => {
-  setBaseline(records.baselineFrom(shown));
+  setBaseline(records.exerciseOf(shown).id, records.baselineFrom(shown));
   $('status').textContent = '已設為基準，下一組開始用。';
 };
-$('forget').onclick = () => setBaseline(null);
+$('forget').onclick = () => setBaseline(store.exercise, null);
 $('remove').onclick = () => {
   if (!confirm('刪除這組紀錄？刪了救不回來。')) return;
   const next = records.withoutSet(store, shown.id); showResult(next.sets[0] ?? null); saveStore(next);
@@ -476,20 +515,38 @@ for (const id of ['facing', 'depth', 'model']) $(id).onchange = () => saveStore(
 $('model').addEventListener('change', closeModel);
 
 try { store = records.parseStore(localStorage.getItem(records.STORE)); } catch {} // storage can be switched off
-for (const id of ['facing', 'depth', 'model']) $(id).value = store[id];
+$('exercise').replaceChildren(...GROUPS.map(g => { const o = el('optgroup', '', ...EXERCISES.filter(e => e.group === g).map(e => new Option(e.name, e.id))); o.label = g; return o; }));
+for (const id of ['exercise', 'facing', 'depth', 'model']) $(id).value = store[id];
+$('exercise').onchange = choose;
 showResult(store.sets[0] ?? null); showSaved();
 $('how').open = !store.sets.length;
 setState('idle');
 
-// The figure on top does one squat when the page opens.
-const DROP_MS = 1400, still = matchMedia('(prefers-reduced-motion: reduce)').matches;
-let opened = null;
-(function squat(t) {
-  opened ??= t ?? null;
-  const k = still ? 1 : Math.min(1, Math.max(0, (t ?? 0) - (opened ?? 0) - 350) / DROP_MS);
-  $('mascot').innerHTML = figure(between(STANDING, PARALLEL, (1 - Math.cos(Math.PI * k)) / 2));
-  if (k < 1) requestAnimationFrame(squat);
-})();
+// The figure on top does the chosen exercise once, when the page opens and when another one is picked.
+const ONE_WAY_MS = 1400, still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+let playing = 0;
+function play(ex) {
+  const mine = ++playing, ends = [example(ex, 0), example(ex, 1)], mascot = $('mascot');
+  let opened = null;
+  if (ex.balance) mascot.setAttribute('viewBox', '-120 -410 290 422');
+  (function step(t) {
+    if (mine !== playing) return;
+    opened ??= t ?? null;
+    const k = still ? 1 : Math.min(1, Math.max(0, (t ?? 0) - (opened ?? 0) - 350) / ONE_WAY_MS), done = (1 - Math.cos(Math.PI * k)) / 2;
+    if (ex.balance) mascot.innerHTML = figure(between(STANDING, PARALLEL, done));
+    else { const {viewBox, inside} = body(example(ex, done), {pads: ex.pads, plate: ex.plate, fit: ends}); mascot.setAttribute('viewBox', viewBox); mascot.innerHTML = inside; }
+    if (k < 1) requestAnimationFrame(step);
+  })();
+}
+// Another exercise was picked.
+function choose() {
+  const ex = exerciseById($('exercise').value);
+  $('place').replaceChildren(ex.place, ...ex.after ? [el('br', ''), ex.after] : []);
+  $('depth').closest('label').hidden = ex.kind !== 'squat';
+  if (store.exercise !== ex.id) saveStore({...store, exercise: ex.id});
+  play(ex);
+}
+choose();
 </script>
 </body>
 </html>

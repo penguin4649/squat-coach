@@ -1,9 +1,11 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {makeSettings} from './squat.js';
-import {parseStore, emptyStore, withSet, withoutSet, baselineFrom, summarize, averageText, goodText, numbers, activeBaseline, report, claudePrompt} from './records.js';
+import {parseStore, emptyStore, withSet, withoutSet, baselineFrom, summarize, goodText, activeBaseline, report, repText, claudePrompt, wordsFor} from './records.js';
+import {EXERCISES, exerciseById} from './exercises.js';
 
 const rep = (n, more = {}) => ({n, clear: true, depthDeg: 2, kneeDeg: 70, trunkLeanDeg: 40, heelLiftPct: 3, balancePct: 55, balanceFarPct: 60, hipsFirstDeg: 0, downSec: 1.5, upSec: 1.2, flags: [], ...more});
+const numbers = r => wordsFor(exerciseById('squat')).numbers(r);
 const unclear = n => ({n, clear: false, flags: ['unclear']});
 const set = (id, reps) => ({id, sec: 30, reason: '手動結束', model: 'full', settings: makeSettings(), pictures: 900, clearPictures: 810, reps, trace: [87, 40, 'x']});
 const five = [1, 2, 3, 4, 5].map(n => rep(n));
@@ -12,15 +14,20 @@ test('storage that is missing, damaged or from another version reads as empty', 
   for (const text of [null, '', '{', 'null', '[]', '{"set":{"reps":[]}}']) assert.deepEqual(parseStore(text), emptyStore());
 });
 test('a saved store reads back the same', () => {
-  const store = {...withSet(emptyStore(), set(1, five)), baseline: baselineFrom(set(1, five)), facing: 'environment', depth: '30'};
+  const store = {...withSet(emptyStore(), set(1, five)), baselines: {squat: baselineFrom(set(1, five))}, exercise: 'leg-press', facing: 'environment', depth: '30'};
   assert.deepEqual(parseStore(JSON.stringify(store)), store);
+});
+test('what was saved when squats were the only exercise still opens, baseline included', () => {
+  const baseline = baselineFrom(set(1, five)), store = parseStore(JSON.stringify({sets: [set(1, five)], baseline, facing: 'user', depth: '10', model: 'full'}));
+  assert.deepEqual(store, {...emptyStore(), sets: [set(1, five)], baselines: {squat: baseline}});
+  assert.equal(activeBaseline(store, 'squat').id, 1);
 });
 test('saving a set again after another rep replaces it, and sets stay newest first', () => {
   let store = withSet(withSet(emptyStore(), set(2, [rep(1)])), set(1, [rep(1)]));
   store = withSet(store, set(1, [rep(1), rep(2)]));
   assert.deepEqual(store.sets.map(s => [s.id, s.reps.length]), [[2, 1], [1, 2]]);
-  const left = withoutSet({...store, baseline: {id: 2}}, 2);
-  assert.deepEqual([left.sets.map(s => s.id), left.baseline], [[1], {id: 2}]);
+  const left = withoutSet({...store, baselines: {squat: {id: 2}}}, 2);
+  assert.deepEqual([left.sets.map(s => s.id), left.baselines], [[1], {squat: {id: 2}}]);
 });
 test('only the newest 200 sets are kept', () => {
   let store = emptyStore();
@@ -33,17 +40,18 @@ test('a baseline takes the typical rep of a set with 5 good ones, and remembers 
   assert.deepEqual([b.id, b.trunkLeanDeg], [7, 40]);
 });
 test('a baseline is not used with another model', () => {
-  const store = {...emptyStore(), baseline: baselineFrom(set(1, five))};
-  assert.equal(activeBaseline(store), store.baseline);
-  assert.equal(activeBaseline({...store, model: 'heavy'}), null);
-  assert.equal(activeBaseline(emptyStore()), null);
+  const store = {...emptyStore(), baselines: {squat: baselineFrom(set(1, five))}};
+  assert.equal(activeBaseline(store, 'squat'), store.baselines.squat);
+  assert.equal(activeBaseline({...store, model: 'heavy'}, 'squat'), null);
+  assert.equal(activeBaseline(store, 'leg-press'), null);
+  assert.equal(activeBaseline(emptyStore(), 'squat'), null);
 });
 test('a summary counts good reps, ranks problems, and averages only what was seen clearly', () => {
   const s = summarize(set(1, [rep(1), rep(2, {depthDeg: 20, flags: ['shallow']}), rep(3, {depthDeg: 14, flags: ['forward', 'shallow']}), unclear(4)]));
   assert.deepEqual([s.count, s.good], [4, 1]);
   assert.deepEqual(s.problems[0], {id: 'shallow', label: '蹲不夠深', n: 2});
-  assert.equal(averageText(s), '平均高於水平 12°，前傾 40°');
-  assert.equal(averageText(summarize(set(1, [unclear(1)]))), '');
+  assert.equal(s.average, '平均高於水平 12°，前傾 40°');
+  assert.equal(summarize(set(1, [unclear(1)])).average, '');
 });
 test('the report has a line per rep and the thigh trace', () => {
   const lines = report(set(1, [rep(1), unclear(2)])).split('\n');
@@ -76,4 +84,23 @@ test('each flag marks the number that was judged, and nothing else', () => {
   assert.deepEqual(marked(['heel'], {heelLiftPct: 22}), ['腳跟抬高 22%']);
   assert.deepEqual(marked(['shallow'], {depthDeg: 1.4}), ['深度 高於水平 1.4°']); // the target can be level itself
   assert.deepEqual(marked(['forward', 'shallow', 'fast'], {trunkLeanDeg: 62, depthDeg: 18, downSec: 0.6}), ['深度 高於水平 18°', '前傾 62°', '下蹲 0.6 秒']);
+});
+
+// A plausible clear rep of any exercise: every number the rules or the screen use.
+const anyRep = (ex, n, more = {}) => ex.kind === 'squat' ? rep(n, more) : {...unclear(n), clear: true, flags: [], downSec: 1.5, upSec: 1.2, ...Object.fromEntries([...ex.rules.map(r => r.key), ...Object.keys(ex.numbers)].filter(k => !k.endsWith('Sec')).map(k => [k, 90])), ...more};
+const anySet = (ex, id, reps) => ({...set(id, reps), exercise: ex.id, settings: ex.settings(10, null)});
+test('every exercise can be put into words, with nothing missing', () => {
+  for (const ex of EXERCISES) {
+    const reps = [anyRep(ex, 1), ...ex.rules.map((r, i) => anyRep(ex, i + 2, {flags: [r.id]})), unclear(20)], s = anySet(ex, 1e12, reps), w = wordsFor(ex);
+    const texts = [summarize(s).average, report(s), claudePrompt([s]), w.baseline(ex.baseline(five.map((_, i) => anyRep(ex, i)))), w.legend, w.spoken(reps[0]), ...reps.map(r => repText(r, ex)), JSON.stringify(reps.slice(0, -1).map(w.numbers))];
+    for (const text of texts) { assert.ok(text.length > 3, ex.id); assert.doesNotMatch(text, /undefined|NaN|null|\[object/, ex.id); }
+    for (const r of ex.rules) assert.equal(w.numbers(anyRep(ex, 1, {flags: [r.id]})).filter(x => x.bad).length, 1, `${ex.id} ${r.id}`);
+    for (const v of [w.bar(reps[0]), w.target(s.settings)]) assert.ok(v >= 8 && v <= 100, ex.id);
+  }
+});
+test('Claude only gets earlier sets of the same exercise', () => {
+  const press = exerciseById('leg-press'), text = claudePrompt([anySet(press, 3e12, [anyRep(press, 1)]), set(2e12, five), anySet(press, 1e12, [anyRep(press, 1)])]);
+  const data = JSON.parse(text.split('\n').at(-1));
+  assert.deepEqual([data.exercise, data.sets.length], ['leg-press', 2]);
+  assert.match(text, /^我在練腿推/); assert.doesNotMatch(text, /深蹲/);
 });

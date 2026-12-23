@@ -8,6 +8,8 @@ import assert from 'node:assert/strict';
 import {makeSettings} from '../squat.js';
 import {STORE, emptyStore} from '../records.js';
 import {figure, drawn} from '../figure.js';
+import {exerciseById} from '../exercises.js';
+import * as person from './person.mjs';
 
 const shots = process.argv[2], root = new URL('..', import.meta.url).pathname;
 const types = {html: 'text/html', css: 'text/css', js: 'text/javascript', png: 'image/png', webmanifest: 'application/manifest+json'};
@@ -36,7 +38,7 @@ async function open(sets, options = {}) {
 }
 // The recording stays on its first picture, standing, until counting begins. The page's clock moves a fixed step per picture,
 // so a busy computer cannot change the outcome. speed 3 makes every rep too fast.
-const recording = JSON.parse(await readFile(`${root}/test-data/living-room-7-reps.json`));
+const squats = JSON.parse(await readFile(`${root}/test-data/living-room-7-reps.json`));
 const FAKE_MODEL = `export async function loadLandmarker() {
   await new Promise(done => setTimeout(done, 300));
   let shown = 0;
@@ -50,8 +52,8 @@ const FAKE_MODEL = `export async function loadLandmarker() {
     return {landmarks: [person]};
   }};
 }`;
-async function openLive(speed) {
-  const page = await open([]);
+async function openLive(speed, recording = squats, store = []) {
+  const page = await open(store);
   await page.route('**/model.js', route => route.fulfill({contentType: 'text/javascript', body: FAKE_MODEL}));
   await page.addInitScript(([recording, speed]) => {
     Object.assign(window, {recording, speed, clock: 0, spoken: [], cameras: 0});
@@ -62,6 +64,11 @@ async function openLive(speed) {
   }, [recording, speed]);
   await page.reload();
   return page;
+}
+// The same kind of recording, made from an exercise's example poses.
+function record(id, poses) {
+  const ex = exerciseById(id), all = Array.from({length: 33}, (_, i) => i);
+  return {fps: person.FPS, aspect: person.ASPECT, points: all, frames: poses(ex).map(p => person.points(ex, p, {size: 0.17, noise: 0.002}).flatMap(q => [q.x, q.y, q.visibility].map(v => Math.round(v * 1e4))))};
 }
 const state = (page, name) => page.waitForFunction(name => document.body.dataset.state === name, name);
 const counted = (page, n) => page.waitForFunction(n => document.querySelector('#big').textContent === String(n), n);
@@ -133,6 +140,28 @@ const checks = {
     await page.tap('#stop'); await state(page, 'idle');
     const heard = await page.evaluate(() => window.spoken.at(-1)), past = await page.getAttribute('#sets button', 'aria-label');
     for (const text of [await page.textContent('#headline'), heard, past]) assert.match(text, /7 下，每下都有問題/);
+  },
+  async 'every kind of exercise can be picked, done and saved'() {
+    await Promise.all([['leg-press', '離開位置'], ['deadlift', '手動結束'], ['shoulder-press', '手動結束'], ['barbell-squat', '手動結束']].map(async ([id, ending]) => {
+      const ex = exerciseById(id), up = {...person.still(ex)[0]}; up.shoulder = [up.hip[0], up.hip[1] + 100]; // got up from the machine
+      const page = await openLive(1, record(id, ex => [...person.times(5, () => person.rep(ex)), ...person.still(ex), ...ending === '離開位置' ? Array(200).fill(up) : []]));
+      await page.selectOption('#exercise', id); assert.equal(await page.isVisible('#depth'), ex.kind === 'squat');
+      await page.tap('#start'); await counted(page, 5); await shot(page, `live-${id}`);
+      if (ending === '手動結束') await page.tap('#stop');
+      await state(page, 'idle');
+      assert.equal(await page.textContent('#headline'), '5 下，5 下沒有明顯問題', id); assert.equal(await page.textContent('#name'), ex.name);
+      await page.click('#copy'); assert.match(await page.evaluate(() => navigator.clipboard.readText()), new RegExp(`動作：${ex.name}\\n.*結束原因：${ending}`));
+      assert.equal(await page.evaluate(() => window.spoken[window.spoken.indexOf('開始') - 1] === '1'), ex.countdown);
+      await page.click('#learn'); assert.match(await page.textContent('#baseline'), /那組。/); await shot(page, `done-${id}`);
+      await page.selectOption('#exercise', 'squat'); assert.match(await page.textContent('#baseline'), /還沒有/);
+      await page.tap('#again'); await state(page, 'active'); assert.equal(await page.inputValue('#exercise'), id); await page.tap('#stop'); await state(page, 'idle');
+      await page.reload(); assert.equal(await page.inputValue('#exercise'), id); assert.match(await page.textContent('#sets'), new RegExp(ex.name)); assert.match(await page.textContent('#baseline'), /那組。/);
+    }));
+  },
+  async 'sets and the baseline from before other exercises still work'() {
+    const {exercise, baselines, ...old} = emptyStore(), good = set(reps(6));
+    const page = await open(JSON.stringify({...old, sets: [good], baseline: {trunkLeanDeg: 36, heelLiftPct: 1, balancePct: 50, id: good.id, model: 'full'}}));
+    assert.equal(await page.textContent('#name'), '徒手深蹲'); assert.match(await page.textContent('#baseline'), /前傾超過 46°/); assert.equal(await page.isVisible('#learn'), false);
   },
   async 'damaged or blocked storage still gives a working page'() {
     let page = await open('{broken'); assert.equal(await page.isVisible('#result'), false); assert.equal(await page.isEnabled('#start'), true);

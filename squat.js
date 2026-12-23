@@ -21,7 +21,7 @@ const MIN_VISIBILITY = 0.5;
 
 const deg = rad => rad * 180 / Math.PI;
 const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
-const median = a => [...a].sort((x, y) => x - y)[Math.floor(a.length / 2)];
+export const median = a => [...a].sort((x, y) => x - y)[Math.floor(a.length / 2)];
 
 export function nearSide(points) {
   const seen = side => KEY_JOINTS.reduce((sum, j) => sum + points[JOINTS[side][j]].visibility, 0);
@@ -105,7 +105,7 @@ export const RULES = [
   {id: 'shallow', label: '蹲不夠深', short: '再蹲低一點', say: '再蹲低一點', broken: (r, s) => r.depthDeg > s.depthLimitDeg},
   {id: 'fast', label: '下蹲太快', short: '慢慢下去', say: '慢慢下去', broken: r => r.downSec < 0.8},
 ];
-const UNCLEAR = {id: 'unclear', label: '無法判斷', short: '看不清楚', say: '這下看不清楚'};
+export const UNCLEAR = {id: 'unclear', label: '無法判斷', short: '看不清楚', say: '這下看不清楚'};
 export const ruleById = id => [...RULES, UNCLEAR].find(r => r.id === id);
 
 // Reps good enough to learn from. Lean, heel and balance are what a baseline corrects, so those flags do not disqualify a rep.
@@ -118,7 +118,7 @@ export function makeBaseline(reps) {
 }
 
 // The highest value kept up for `sec` seconds, so one bad picture cannot set it.
-function held(frames, value, sec) {
+export function held(frames, value, sec) {
   let best = -Infinity;
   for (let i = 0; i < frames.length; i++) {
     let low = Infinity, k = i;
@@ -131,10 +131,16 @@ function held(frames, value, sec) {
   return best;
 }
 
-function judge(all, stance, settings, n) {
+// Which part of a rep the frames show, or null when too much of it was hidden.
+export function seenEnough(all) {
   const f = all.filter(x => x.seen);
   const gap = Math.max(...f.slice(1).map((x, i) => x.t - f[i].t));
-  if (f.length < all.length * 0.8 || gap > 0.3) return {n, clear: false, flags: ['unclear']};
+  return f.length < all.length * 0.8 || gap > 0.3 ? null : f;
+}
+
+function judge(all, stance, settings, n, rules) {
+  const f = seenEnough(all);
+  if (!f) return {n, clear: false, flags: ['unclear']};
 
   const depthDeg = -held(f, x => -x.thighDeg, 0.1);
   // How far down, 0 standing to 1 at the bottom.
@@ -162,12 +168,12 @@ function judge(all, stance, settings, n) {
     balanceFarPct: forward - balanceRef > balanceRef - back ? forward : back, // the reading that strayed furthest
     balancePct: median(low.map(x => x.balancePct)),
   };
-  rep.flags = RULES.filter(r => r.broken(rep, {...settings, balanceRef})).map(r => r.id);
+  rep.flags = rules.filter(r => r.broken(rep, {...settings, balanceRef})).map(r => r.id);
   return rep;
 }
 
 // push({t, seen, ...measure()}) for every picture; returns the finished rep, or null.
-export function createCounter(stance, settings = makeSettings()) {
+export function createCounter(stance, settings = makeSettings(), rules = RULES) {
   let frames = [], count = 0, lastSeen = null, upright = 0;
   return {
     push(f) {
@@ -182,10 +188,10 @@ export function createCounter(stance, settings = makeSettings()) {
       if (!done) return null;
       const clear = done.filter(x => x.seen), heelX = part => median(part.map(x => x.heelX));
       if (Math.abs(heelX(clear.slice(-3)) - heelX(clear.slice(0, 3))) > 0.4 * f.shank) return null; // the foot moved: a step, not a squat
-      return judge(done, stance, settings, ++count);
+      return judge(done, stance, settings, ++count, rules);
     },
   };
 }
 
 // One thing to say, never the same one on two reps in a row.
-export const pickCue = (rep, lastId) => rep.flags.map(ruleById).find(r => r.id !== lastId) ?? null;
+export const pickCue = (rep, lastId, rule = ruleById) => rep.flags.map(rule).find(r => r.id !== lastId) ?? null;
