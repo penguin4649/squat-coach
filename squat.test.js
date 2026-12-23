@@ -1,7 +1,7 @@
 // Run: node --test
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {measure, nearSide, checkSetup, makeStance, createCounter, pickCue, makeSettings, makeBaseline} from './squat.js';
+import {measure, nearSide, checkSetup, makeStance, createCounter, pickCue, makeSettings, makeBaseline, RULES, ruleById} from './squat.js';
 
 const ASPECT = 16 / 9, FPS = 30, rad = d => d * Math.PI / 180;
 const calm = {brightness: 120, rollDeg: 0, pitchDeg: 0};
@@ -183,3 +183,7 @@ test('setup says when the phone angle was never measured', () => {
   assert.equal(level({...calm, rollDeg: null, pitchDeg: null}).measured, false);
 });
 test('picks the side nearer the camera', () => assert.equal(nearSide(person()), 'left'));
+test('every line shown during a set is short enough to be large', () => {
+  const lines = [...RULES, ruleById('unclear'), ...checkSetup(person(), ASPECT, calm)].map(x => x.short);
+  assert.ok(lines.every(s => s && s.length <= 5), lines.join());
+});

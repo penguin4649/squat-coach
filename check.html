@@ -37,7 +37,7 @@ body[data-state=marking]{overflow:hidden}
 .key{display:flex;flex-wrap:wrap;gap:4px 18px}.key span::before{content:"";display:inline-block;width:14px;height:14px;border-radius:50%;margin-right:6px;vertical-align:-2px;border:3px solid #111;outline:1px solid #888}
 .key .you::before{background:#ffd21f}.key .program::before{background:#4fc3ff}
 #rows{list-style:none;margin:10px -8px 14px;padding:0}
-#rows button{width:100%;min-height:54px;background:none;font-weight:400;padding:8px;display:grid;grid-template-columns:1.6em 1fr 1fr 4.2em;gap:8px;text-align:left;align-items:baseline;font-variant-numeric:tabular-nums}
+#rows button{width:100%;min-height:54px;background:none;font-weight:400;padding:8px;display:grid;grid-template-columns:1.6em 1fr 1fr 4.2em;gap:8px;text-align:left;align-items:baseline;align-content:center;font-variant-numeric:tabular-nums}
 #rows button[aria-pressed=true]{background:var(--fill)}
 #rows b{font:700 20px/1 var(--num)}#rows span:last-child{text-align:right;font-weight:700}#rows .off{color:var(--bad)}
 #copy{background:var(--plate);color:#fff;min-height:54px;padding-inline:24px;font-size:17px}
@@ -73,7 +73,7 @@ body[data-state=marking]{overflow:hidden}
 </section>
 <main>
   <section id="result" hidden>
-    <p id="headline"></p>
+    <h2 id="headline"></h2>
     <p id="verdict"></p>
     <p id="bias"></p>
     <div class="view" id="look"><canvas id="both" aria-label="兩組點畫在同一張畫面上"></canvas></div>
@@ -103,7 +103,7 @@ body[data-state=marking]{overflow:hidden}
 <script type="module">
 import {loadLandmarker} from './model.js';
 import {MAX_REPS, PASS_DEG, kneeAngle, cropRect, createFinder, summarise, signed, biasText, verdictText, report} from './check.js';
-import {drawFigure, PARALLEL} from './figure.js';
+import {figure, PARALLEL} from './figure.js';
 import {parseStore, STORE, modelText} from './records.js';
 
 const LONGEST = 1280; // longest edge of the pictures measured and kept
@@ -356,7 +356,7 @@ const resized = new ResizeObserver(() => {
 resized.observe($('tap')); resized.observe($('both'));
 
 $('model').textContent = modelText[modelName];
-drawFigure($('mascot'), PARALLEL, {dots: true});
+$('mascot').innerHTML = figure(PARALLEL, {dots: true});
 $('pick').onclick = () => $('file').click();
 $('file').onchange = () => { const file = $('file').files[0]; $('file').value = ''; if (file) open(file); };
 $('cancel').onclick = () => drop();

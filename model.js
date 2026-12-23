@@ -1,5 +1,5 @@
 // Loads the pose model from this site's own files.
-const WASM = {path: 'lib/vision_wasm_internal.wasm', size: 14936533, label: '執行檔'};
+const WASM = {path: 'lib/vision_wasm_internal.wasm', size: 14936533, label: '程式'};
 const MODELS = {
   full: {path: 'lib/pose_full.task', size: 9398198, label: '模型'},
   heavy: {path: 'lib/pose_heavy.task', size: 30664242, label: '精準模型'},

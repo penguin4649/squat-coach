@@ -56,12 +56,12 @@ export function measure(points, aspect, side) {
 
 // First failing check is the one to fix first. env: {brightness 0-255, rollDeg, pitchDeg}; null when unknown.
 export const SETUP_CHECKS = [
-  {id: 'light', label: '光線夠', say: '光線太暗，請開燈', ok: ({env}) => env.brightness === null || env.brightness > 45},
-  {id: 'level', label: '手機沒歪', say: '手機歪了，請擺正', measured: ({env}) => env.rollDeg !== null, ok: ({env}) => env.rollDeg === null || (Math.abs(env.rollDeg) <= 4 && Math.abs(env.pitchDeg) <= 20)},
-  {id: 'body', label: '全身入鏡', say: '請退後，讓全身都入鏡', ok: ({points, m}) => !!m && m.seen && points[0].y > 0.02 && m.joints.toe.y < 0.99 && m.joints.heel.y < 0.99},
-  {id: 'near', label: '距離剛好', say: '請靠近一點', ok: ({m}) => !!m && m.joints.heel.y - m.joints.ear.y > 0.35},
-  {id: 'side', label: '側面對鏡頭', say: '請轉成側面', ok: ({m, widthRatio}) => !!m && widthRatio < 0.35 && Math.abs(m.joints.toe.x - m.joints.heel.x) / m.shank > 0.25},
-  {id: 'upright', label: '站直', say: '請先站直', ok: ({m}) => !!m && m.thighDeg > 72 && Math.abs(m.leanDeg) < 20},
+  {id: 'light', label: '光線夠', short: '請開燈', say: '光線太暗，請開燈', ok: ({env}) => env.brightness === null || env.brightness > 45},
+  {id: 'level', label: '手機沒歪', short: '手機擺正', say: '手機歪了，請擺正', measured: ({env}) => env.rollDeg !== null, ok: ({env}) => env.rollDeg === null || (Math.abs(env.rollDeg) <= 4 && Math.abs(env.pitchDeg) <= 20)},
+  {id: 'body', label: '全身入鏡', short: '請退後', say: '請退後，讓全身都入鏡', ok: ({points, m}) => !!m && m.seen && points[0].y > 0.02 && m.joints.toe.y < 0.99 && m.joints.heel.y < 0.99},
+  {id: 'near', label: '距離剛好', short: '請靠近', say: '請靠近一點', ok: ({m}) => !!m && m.joints.heel.y - m.joints.ear.y > 0.35},
+  {id: 'side', label: '側面對鏡頭', short: '請轉側面', say: '請轉成側面', ok: ({m, widthRatio}) => !!m && widthRatio < 0.35 && Math.abs(m.joints.toe.x - m.joints.heel.x) / m.shank > 0.25},
+  {id: 'upright', label: '站直', short: '請站直', say: '請先站直', ok: ({m}) => !!m && m.thighDeg > 72 && Math.abs(m.leanDeg) < 20},
 ];
 
 export function checkSetup(points, aspect, env) {
@@ -96,16 +96,16 @@ export const makeSettings = (depthLimitDeg = 10, baseline = null) => ({
 });
 export const offBalance = (pct, ref) => (pct < BALANCE_OK[0] || pct > BALANCE_OK[1]) && Math.abs(pct - ref) > BALANCE_SHIFT;
 
-// Order is priority: only the first new one is spoken.
+// Order is priority: only the first new one is spoken. short is the same advice in at most 5 characters, to be read from across the room.
 export const RULES = [
-  {id: 'heel', label: '腳跟離地', say: '腳跟踩穩', broken: (r, s) => r.heelLiftPct > s.heelLimitPct},
-  {id: 'balance', label: '重心偏掉', say: '重心回到腳掌中間', broken: (r, s) => offBalance(r.balanceFarPct, s.balanceRef)},
-  {id: 'hips-first', label: '屁股先翹', say: '髖和胸一起起來', broken: r => r.hipsFirstDeg > 10},
-  {id: 'forward', label: '前傾太多', say: '胸口抬高', broken: (r, s) => r.trunkLeanDeg > s.leanLimitDeg},
-  {id: 'shallow', label: '蹲不夠深', say: '再蹲低一點', broken: (r, s) => r.depthDeg > s.depthLimitDeg},
-  {id: 'fast', label: '下蹲太快', say: '慢慢下去', broken: r => r.downSec < 0.8},
+  {id: 'heel', label: '腳跟離地', short: '腳跟踩穩', say: '腳跟踩穩', broken: (r, s) => r.heelLiftPct > s.heelLimitPct},
+  {id: 'balance', label: '重心偏掉', short: '重心回中間', say: '重心回到腳掌中間', broken: (r, s) => offBalance(r.balanceFarPct, s.balanceRef)},
+  {id: 'hips-first', label: '屁股先翹', short: '胸跟著起', say: '髖和胸一起起來', broken: r => r.hipsFirstDeg > 10},
+  {id: 'forward', label: '前傾太多', short: '胸口抬高', say: '胸口抬高', broken: (r, s) => r.trunkLeanDeg > s.leanLimitDeg},
+  {id: 'shallow', label: '蹲不夠深', short: '再蹲低一點', say: '再蹲低一點', broken: (r, s) => r.depthDeg > s.depthLimitDeg},
+  {id: 'fast', label: '下蹲太快', short: '慢慢下去', say: '慢慢下去', broken: r => r.downSec < 0.8},
 ];
-const UNCLEAR = {id: 'unclear', label: '無法判斷', say: '這下看不清楚'};
+const UNCLEAR = {id: 'unclear', label: '無法判斷', short: '看不清楚', say: '這下看不清楚'};
 export const ruleById = id => [...RULES, UNCLEAR].find(r => r.id === id);
 
 // Reps good enough to learn from. Lean, heel and balance are what a baseline corrects, so those flags do not disqualify a rep.

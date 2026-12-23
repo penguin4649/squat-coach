@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {makeSettings} from './squat.js';
-import {parseStore, emptyStore, withSet, withoutSet, baselineFrom, summarize, averageText, activeBaseline, report, claudePrompt} from './records.js';
+import {parseStore, emptyStore, withSet, withoutSet, baselineFrom, summarize, averageText, goodText, numbers, activeBaseline, report, claudePrompt} from './records.js';
 
 const rep = (n, more = {}) => ({n, clear: true, depthDeg: 2, kneeDeg: 70, trunkLeanDeg: 40, heelLiftPct: 3, balancePct: 55, balanceFarPct: 60, hipsFirstDeg: 0, downSec: 1.5, upSec: 1.2, flags: [], ...more});
 const unclear = n => ({n, clear: false, flags: ['unclear']});
@@ -60,4 +60,19 @@ test('the text for Claude carries the 10 newest sets as numbers and forbids gues
   const data = JSON.parse(text.split('\n').at(-1));
   assert.equal(data.sets.length, 10);
   assert.deepEqual(data.sets[0].reps, [{n: 1, depthDeg: 14, trunkLeanDeg: 40, balancePct: 55, downSec: 1.5, upSec: 1.2, flags: ['shallow']}, {n: 2, flags: ['unclear']}]);
+});
+test('a set without a good rep never sounds like praise', () => {
+  const bad = n => rep(n, {flags: ['heel']}), text = reps => goodText(summarize({reps}));
+  assert.equal(text([rep(1), bad(2)]), '1 下沒有明顯問題');
+  assert.equal(text([bad(1), bad(2)]), '每下都有問題');
+  assert.equal(text([unclear(1)]), '都看不清楚');
+  assert.equal(text([bad(1), unclear(2)]), '每下都有問題或看不清楚');
+});
+test('each flag marks the number that was judged, and nothing else', () => {
+  const marked = (flags, more) => numbers(rep(1, {flags, ...more})).filter(r => r.bad).map(r => `${r.name} ${r.value}`);
+  assert.deepEqual(marked([]), []);
+  assert.deepEqual(marked(['balance'], {balancePct: 48, balanceFarPct: 92}), ['重心最偏 92%']);
+  assert.deepEqual(marked(['hips-first'], {hipsFirstDeg: 14}), ['起身多前傾 14°']);
+  assert.deepEqual(marked(['heel'], {heelLiftPct: 22}), ['腳跟抬高 22%']);
+  assert.deepEqual(marked(['forward', 'shallow', 'fast'], {trunkLeanDeg: 62, depthDeg: 18, downSec: 0.6}), ['深度 高於水平 18°', '前傾 62°', '下蹲 0.6 秒']);
 });

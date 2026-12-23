@@ -44,6 +44,23 @@ export function summarize({reps}) {
     depthDeg: clear.length ? mean(clear.map(r => r.depthDeg)) : null, trunkLeanDeg: clear.length ? mean(clear.map(r => r.trunkLeanDeg)) : null,
   };
 }
+// "0 下沒有明顯問題" is easily misread as praise.
+export const goodText = ({count, good, problems}) => {
+  if (good) return `${good} 下沒有明顯問題`;
+  const unclear = problems.find(p => p.id === 'unclear')?.n ?? 0;
+  return unclear === count ? '都看不清楚' : unclear ? '每下都有問題或看不清楚' : '每下都有問題';
+};
+// The numbers to show for a clear rep. Each flag marks the very number that was judged.
+export function numbers(r) {
+  const has = id => r.flags.includes(id), row = (name, value, bad = false) => ({name, value, bad});
+  return [
+    ...has('heel') ? [row('腳跟抬高', `${one(r.heelLiftPct)}%`, true)] : [],
+    row('深度', depthText(r.depthDeg), has('shallow')), row('前傾', `${one(r.trunkLeanDeg)}°`, has('forward')),
+    ...has('hips-first') ? [row('起身多前傾', `${one(r.hipsFirstDeg)}°`, true)] : [],
+    has('balance') ? row('重心最偏', `${one(r.balanceFarPct)}%`, true) : row('重心', `${one(r.balancePct)}%`),
+    row('下蹲', `${one(r.downSec, 1)} 秒`, has('fast')), row('起身', `${one(r.upSec, 1)} 秒`),
+  ];
+}
 export const averageText = s => s.depthDeg === null ? '' : `平均${depthText(s.depthDeg)}，前傾 ${one(s.trunkLeanDeg)}°`;
 
 const limitsText = s => `深度 ${s.depthLimitDeg}°，前傾 ${one(s.leanLimitDeg)}°，腳跟 ${one(s.heelLimitPct, 1)}%${s.balanceRef === null ? '，沒有個人基準' : '，用個人基準'}`;

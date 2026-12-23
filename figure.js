@@ -4,6 +4,8 @@ const go = (from, deg, length) => ({x: from.x + length * Math.cos(deg * Math.PI 
 
 export const STANDING = {depthDeg: 86, kneeDeg: 174, trunkLeanDeg: 5, heelLiftPct: 0, balancePct: 45};
 export const PARALLEL = {depthDeg: 0, kneeDeg: 66, trunkLeanDeg: 36, heelLiftPct: 0, balancePct: 50};
+// What to draw for a judged rep. Flat feet read as slightly lifted, so the heel only leaves the floor when that was flagged.
+export const drawn = r => ({...r, heelLiftPct: r.flags.includes('heel') ? r.heelLiftPct : 0, balancePct: r.flags.includes('balance') ? r.balanceFarPct : r.balancePct});
 export const between = (a, b, k) => Object.fromEntries(Object.keys(a).map(key => [key, a[key] + (b[key] - a[key]) * k]));
 
 // Joint positions, facing right, toe planted.
@@ -18,11 +20,10 @@ export function pose({depthDeg, kneeDeg, trunkLeanDeg, heelLiftPct, balancePct})
   return {toe, heel, ankle, knee, hip, shoulder, head, hand, balance};
 }
 
-// Styled by the page: .body .force .level .joint. dots marks hip, knee and ankle.
-export function drawFigure(svg, rep, {dots = false} = {}) {
+// The inside of an <svg>. Styled by the page: .body .head .force .force-top .level .joint. dots marks hip, knee and ankle in place of the balance line.
+export function figure(rep, {dots = false} = {}) {
   const j = pose(rep), at = p => `${p.x.toFixed(1)} ${p.y.toFixed(1)}`, path = (name, ...points) => `<path class="${name}" d="M${points.map(at).join('L')}"/>`;
-  svg.innerHTML = path('level', {x: -120, y: j.knee.y}, {x: 170, y: j.knee.y}) + path('body', j.shoulder, j.hand) + path('body', j.shoulder, j.hip, j.knee, j.ankle) + path('body', j.heel, j.toe)
-    + `<circle class="head" cx="${j.head.x.toFixed(1)}" cy="${j.head.y.toFixed(1)}" r="${HEAD}"/>`
-    + (dots ? [j.hip, j.knee, j.ankle].map(p => `<circle class="joint" cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="13"/>`).join('')
-      : path('force', j.balance, {x: j.balance.x, y: 0}) + `<circle class="force-top" cx="${j.balance.x.toFixed(1)}" cy="${j.balance.y.toFixed(1)}" r="13"/>`);
+  const dot = (name, p, r) => `<circle class="${name}" cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="${r}"/>`;
+  return path('level', {x: -120, y: j.knee.y}, {x: 170, y: j.knee.y}) + path('body', j.shoulder, j.hand) + path('body', j.shoulder, j.hip, j.knee, j.ankle) + path('body', j.heel, j.toe) + dot('head', j.head, HEAD)
+    + (dots ? [j.hip, j.knee, j.ankle].map(p => dot('joint', p, 13)).join('') : path('force', j.balance, {x: j.balance.x, y: 0}) + dot('force-top', j.balance, 13));
 }

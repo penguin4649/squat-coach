@@ -14,7 +14,7 @@
 <style>
 video{position:absolute;width:2px;height:2px;opacity:.01;top:0;left:0}
 /* The band at the bottom is kept free for the spoken line, so it never covers the feet */
-#stage{position:relative;overflow:hidden;--say:min(11.5vw,13vh);--band:calc(var(--say)*1.2 + 22px + env(safe-area-inset-bottom))}
+#stage{position:relative;overflow:hidden;--say:min(18.5vw,18vh);--band:calc(var(--say)*1.2 + 22px + env(safe-area-inset-bottom))}
 #view{position:absolute;inset:0;width:100%;height:calc(100% - var(--band));object-fit:contain}
 #view.mirror{transform:scaleX(-1)}
 body[data-state=idle] #view,body[data-state=loading] #view{display:none}
@@ -27,19 +27,20 @@ body:is([data-state=setup],[data-state=countdown],[data-state=active]) #stage{po
 #big{position:absolute;top:max(8px,env(safe-area-inset-top));left:20px;font:800 clamp(150px,46vmin,340px)/.95 var(--num);font-variant-numeric:tabular-nums;letter-spacing:-.04em;text-shadow:0 2px 24px #0a1024cc}
 body[data-state=countdown] #big{inset:0 0 var(--band);display:grid;place-items:center;color:var(--go);font-size:clamp(240px,76vmin,560px)}
 #setup{list-style:none;position:absolute;top:max(16px,env(safe-area-inset-top));left:16px;margin:0;padding:10px 18px 10px 14px;border-radius:18px;background:#0a1024cc;font-size:clamp(18px,4.6vmin,30px);line-height:1.45}
-#setup li{font-weight:700}#setup li.ok{font-weight:400}
-#setup li::before{content:"";display:inline-block;width:.62em;height:.62em;margin:0 .6em 0 .1em;border-radius:50%;border:.14em solid #ff8078}
-#setup li.ok::before{background:var(--go);border-color:var(--go)}
-#say{position:absolute;inset:auto 0 0;height:var(--band);padding:0 6px env(safe-area-inset-bottom);display:grid;place-items:center;background:var(--go);color:#0c1533;font-size:min(9vw,var(--say));line-height:1.2;font-weight:800;white-space:nowrap}
+#setup:empty{display:none}
+#setup li::before{content:"";display:inline-block;width:.62em;height:.62em;margin:0 .6em 0 .1em;border-radius:50%;border:.14em solid #fff}
+#setup li.unknown{color:#c3cce6}#setup li.unknown::before{border-color:#8b97bd;border-style:dotted}
+#say{position:absolute;inset:auto 0 0;height:var(--band);padding-bottom:env(safe-area-inset-bottom);display:grid;place-items:center;background:var(--go);color:#0c1533;font-size:var(--say);line-height:1.2;font-weight:800;white-space:nowrap}
 #say:empty{display:none}
-body[data-state=active] #say{font-size:var(--say);background:var(--stop);color:#fff}
+#say.fix{background:#fff}#say.flags{background:var(--stop);color:#fff}#say.unclear{background:#46527d;color:#fff}
 
 /* One set */
 #result{scroll-margin-top:10px}
+#top{display:flex;justify-content:space-between;align-items:start;gap:12px}#again{min-height:48px;font-size:17px;padding-inline:18px;border-radius:14px;white-space:nowrap}
 #headline{margin:0;font-size:20px;line-height:1.35;font-weight:700}
 #headline b{display:block;font:800 58px/1 var(--num);margin-bottom:6px;letter-spacing:-.02em}
 #headline .pause{position:absolute;clip-path:inset(50%)}
-#common{color:var(--bad);font-weight:600;font-size:16px}
+#common{color:var(--bad);font-weight:600;font-size:16px;display:flex;flex-wrap:wrap;gap:0 14px}#common .unclear{color:var(--soft)}
 #slow{color:var(--bad);font-weight:600;margin:10px 0 0}
 #chart{--h:128px;position:relative;display:flex;gap:3px;height:var(--h);margin:8px 0 0;border-top:2px solid var(--line);touch-action:pan-y;cursor:pointer;-webkit-user-select:none;user-select:none}
 #chart>i{flex:1 1 0;height:100%;border-radius:0 0 8px 8px}
@@ -47,14 +48,14 @@ body[data-state=active] #say{font-size:var(--say);background:var(--stop);color:#
 #chart>i::before,.bars i{content:"";display:block;width:100%;max-width:26px;height:var(--deep);margin:auto;border-radius:0 0 7px 7px;background:var(--blue)}
 #chart>i.flags::before,.bars i.flags{background:var(--bad)}
 #chart>i.unclear::before,.bars i.unclear{background:none;border:2px solid var(--soft);border-top:0}
-#target{position:absolute;inset:var(--target) 0 auto;border-top:2px dashed var(--ink);pointer-events:none}
+#target{position:absolute;inset:var(--target) 0 auto;translate:0 -50%;padding:1px 0;background:var(--card);pointer-events:none}#target::before{content:"";display:block;border-top:2px dashed var(--ink)}
 #key{display:flex;justify-content:space-between;margin-top:18px!important}
 #key span::before{content:"";display:inline-block;width:22px;border-top:2px dashed var(--ink);margin-right:7px;vertical-align:4px}
 #rep{display:grid;grid-template-columns:52px 1fr 52px;align-items:center;gap:8px;margin-top:12px;text-align:center}
 #rep button{font-size:24px;padding:0;min-height:52px}
 #rep p{margin:0;font-weight:700;font-size:18px;line-height:1.35}#rep p.flags{color:var(--bad)}#rep p small{display:block;font-weight:500;font-size:14px;color:var(--soft)}
 #body{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px;align-items:center;margin-top:14px}
-#body .figure{--limb:var(--ink)}#body .figure .force{stroke:#e8a900}#body .figure .force-top{fill:#e8a900}
+#body .figure{--limb:var(--ink);max-width:260px;margin:auto}#body .figure .force{stroke:#b98300}#body .figure .force-top{fill:#b98300}
 #body.off .figure .force{stroke:var(--bad)}#body.off .figure .force-top{fill:var(--bad)}
 #numbers{margin:0;display:grid;gap:0}
 #numbers div{display:flex;justify-content:space-between;align-items:baseline;gap:8px;padding:8px 0;border-bottom:1px solid var(--line)}#numbers div:last-child{border:0}
@@ -95,7 +96,7 @@ h3{font-size:16px;margin:18px 0 4px}#forget{margin-top:12px}
       <h1>深蹲<br>教練</h1>
       <p>從側面拍，自動計次，每下提醒最重要的一件事。</p>
     </div>
-    <svg id="mascot" class="figure" viewBox="-120 -372 290 384" aria-hidden="true"></svg>
+    <svg id="mascot" class="figure" viewBox="-120 -410 290 422" aria-hidden="true"></svg>
     <p id="error" class="error" role="alert" hidden></p>
     <button class="main" id="start">開始一組</button>
     <p id="progress" class="progress" role="status"></p>
@@ -109,16 +110,17 @@ h3{font-size:16px;margin:18px 0 4px}#forget{margin-top:12px}
 </section>
 <main>
   <section id="result" hidden>
-    <p id="headline"></p>
+    <div id="top"><h2 id="headline"></h2><button class="main" id="again">再做一組</button></div>
     <p class="note" id="common"></p>
     <p class="note" id="average"></p>
     <p id="slow" hidden></p>
     <div id="reps">
       <p class="note" id="key">每一下蹲多深<span>深度目標</span></p>
       <div id="chart" role="slider" tabindex="0" aria-label="看哪一下"></div>
+      <p class="note" style="margin-top:8px">越長蹲得越深。紅色有問題，空心的看不清楚。</p>
       <div id="rep"><button id="before" aria-label="上一下">‹</button><p id="verdict"></p><button id="after" aria-label="下一下">›</button></div>
-      <div id="body"><svg id="figure" class="figure" viewBox="-120 -300 290 312" aria-hidden="true"></svg><dl id="numbers"></dl></div>
-      <p class="note">小人是照這一下量到的角度畫的。重心 0% 是腳跟，100% 是腳尖，誤差大。</p>
+      <div id="body"><svg id="figure" class="figure" viewBox="-120 -345 290 357" aria-hidden="true"></svg><dl id="numbers"></dl></div>
+      <p class="note" id="legend">小人是照這一下量到的角度畫的。虛線是水平，黃線是重心。重心 0% 是腳跟，100% 是腳尖，誤差大。</p>
     </div>
     <div id="actions">
       <button id="claude">複製給 Claude 總結</button><button id="learn">設為我的基準</button><button id="copy">複製數據</button><button id="remove" class="plain danger">刪除這組</button>
@@ -129,7 +131,7 @@ h3{font-size:16px;margin:18px 0 4px}#forget{margin-top:12px}
     <h2>紀錄</h2>
     <ol id="sets"></ol>
     <button id="more" hidden>顯示全部</button>
-    <p class="note">長條一根是一下，越長蹲得越深。紅色有問題，空心的看不清楚。紀錄只存在這支手機。很多天沒開網頁，iPhone 可能會清掉。想長期保存，就先加到主畫面，以後都從那裡開。瀏覽器裡的舊紀錄不會跟過去。</p>
+    <p class="note">右邊的數字是沒有明顯問題的下數／總下數。紀錄只存在這支手機。很多天沒開網頁，iPhone 可能會清掉。想長期保存，就先加到主畫面，以後都從那裡開。瀏覽器裡的舊紀錄不會跟過去。</p>
   </section>
   <section>
     <details id="how"><summary>怎麼用</summary>
@@ -143,7 +145,7 @@ h3{font-size:16px;margin:18px 0 4px}#forget{margin-top:12px}
   <section>
     <h2>設定</h2>
     <div class="set">
-      <label>鏡頭<select id="facing"><option value="user">前鏡頭（看得到畫面）</option><option value="environment">後鏡頭</option></select></label>
+      <label>鏡頭<select id="facing"><option value="user">前鏡頭</option><option value="environment">後鏡頭</option></select></label>
       <label>深度目標<select id="depth"><option value="30">半蹲就好</option><option value="10">大腿大約水平</option><option value="0">水平或更低</option></select></label>
       <label>模型<select id="model"><option value="full">標準</option><option value="heavy">精準（多下載 21 MB，比較慢）</option></select></label>
     </div>
@@ -157,7 +159,7 @@ h3{font-size:16px;margin:18px 0 4px}#forget{margin-top:12px}
 import {loadLandmarker} from './model.js';
 import {measure, nearSide, checkSetup, makeStance, createCounter, pickCue, makeSettings, offBalance, ruleById, BASELINE_MIN_REPS, REP_THIGH} from './squat.js';
 import * as records from './records.js';
-import {drawFigure, between, STANDING, PARALLEL} from './figure.js';
+import {figure, drawn, between, STANDING, PARALLEL} from './figure.js';
 
 const LEFT_SEC = 5, SETS_SHOWN = 10;
 const SLOW = 8; // pictures per second. Real recordings thinned to fewer than this were judged wrong
@@ -174,10 +176,12 @@ function setState(name) {
   document.body.dataset.state = name;
   const live = name !== 'idle' && name !== 'loading';
   $('intro').hidden = live; $('hud').hidden = !live;
-  $('start').disabled = $('model').disabled = name === 'loading';
+  $('start').disabled = $('again').disabled = $('model').disabled = name === 'loading';
   $('setup').hidden = name !== 'setup'; $('big').hidden = name === 'setup';
-  $('big').textContent = name === 'active' ? '0' : ''; $('say').textContent = '';
+  $('big').textContent = name === 'active' ? '0' : ''; show('');
 }
+// The large line at the bottom. kind sets its colour: '' good, fix, flags, unclear.
+function show(text, kind = '') { $('say').textContent = text; $('say').className = kind; }
 const fail = text => { $('error').textContent = text; $('error').hidden = !text; };
 
 const el = (tag, className, ...children) => { const e = document.createElement(tag); e.className = className; e.append(...children); return e; };
@@ -185,31 +189,28 @@ const kind = r => !r.clear ? 'unclear' : records.isGood(r) ? 'good' : 'flags';
 
 // Bars hang down from standing, so a longer bar is a deeper squat.
 const deep = depthDeg => `${Math.min(100, Math.max(8, (45 - depthDeg) / 70 * 100))}%`;
-const bar = r => { const i = el('i', kind(r)); i.style.setProperty('--deep', r.clear ? deep(r.depthDeg) : '50%'); return i; };
+const bar = r => { const i = el('i', kind(r)); i.style.setProperty('--deep', r.clear ? deep(r.depthDeg) : '14%'); return i; };
 
 function pick(i) {
-  const r = shown.reps[i], has = (...ids) => ids.some(id => r.flags.includes(id));
+  const r = shown.reps[i];
   picked = i;
   shown.reps.forEach((_, k) => $('chart').children[k].toggleAttribute('data-on', k === i));
-  $('chart').setAttribute('aria-valuenow', r.n); $('chart').setAttribute('aria-valuetext', `第 ${r.n} 下，${records.verdictText(r)}`);
+  $('chart').setAttribute('aria-valuenow', r.n); $('chart').setAttribute('aria-valuetext', `第 ${r.n} 下，${records.verdictText(r)}${r.clear ? `，${records.depthText(r.depthDeg)}` : ''}`);
   $('before').disabled = !i; $('after').disabled = i === shown.reps.length - 1;
   $('verdict').className = kind(r);
   $('verdict').replaceChildren(el('small', '', `第 ${r.n} 下`), records.verdictText(r), ...r.clear ? [] : [el('small', '', records.repText(r))]);
-  $('body').hidden = !r.clear;
+  $('body').hidden = $('legend').hidden = !r.clear;
   if (!r.clear) return;
-  drawFigure($('figure'), r); $('body').className = has('balance') ? 'off' : '';
-  $('numbers').replaceChildren(...[
-    ['深度', records.depthText(r.depthDeg), has('shallow')], ['前傾', `${Math.round(r.trunkLeanDeg)}°`, has('forward', 'hips-first')],
-    ['重心', `${Math.round(r.balancePct)}%`, has('balance')], ['下蹲', `${r.downSec.toFixed(1)} 秒`, has('fast')], ['起身', `${r.upSec.toFixed(1)} 秒`, false],
-  ].map(([name, value, bad]) => el('div', bad ? 'flags' : '', el('dt', '', name), el('dd', '', value))));
+  $('figure').innerHTML = figure(drawn(r)); $('body').className = r.flags.includes('balance') ? 'off' : '';
+  $('numbers').replaceChildren(...records.numbers(r).map(({name, value, bad}) => el('div', bad ? 'flags' : '', el('dt', '', name), el('dd', '', value))));
 }
 
 function showResult(s) {
-  shown = s; $('result').hidden = !s; $('status').textContent = '';
+  shown = s; $('result').hidden = !s; $('status').textContent = ''; $('again').hidden = true;
   if (!s) return;
   const sum = records.summarize(s);
-  $('headline').replaceChildren(...sum.count ? [el('b', '', `${sum.count} 下`), el('span', 'pause', '，'), `${sum.good} 下沒有明顯問題`] : ['這組沒有數到深蹲']);
-  $('common').textContent = sum.problems.map(p => `${p.label} ${p.n} 下`).join('，');
+  $('headline').replaceChildren(...sum.count ? [el('b', '', `${sum.count} 下`), el('span', 'pause', '，'), records.goodText(sum)] : ['這組沒有數到深蹲']);
+  $('common').replaceChildren(...sum.problems.map(p => el('span', p.id, `${p.label} ${p.n} 下`)));
   $('average').textContent = records.averageText(sum);
   $('slow').hidden = !sum.count || s.pictures / s.sec >= SLOW;
   $('slow').textContent = `這組每秒只看了 ${Math.floor(s.pictures / s.sec)} 張，太慢，結果不可靠。${store.model === 'heavy' ? '請到設定把模型改回標準。' : '關掉其他 App，讓手機涼一下再試。'}`;
@@ -233,7 +234,7 @@ function showSaved() {
     const sum = records.summarize(s), bars = el('span', 'bars', ...s.reps.map(bar));
     const [day, time] = records.dateText(s.id).split(' ');
     const row = el('button', '', el('time', '', day, el('small', '', time)), bars, el('span', 'score', sum.good, el('small', '', ` / ${sum.count}`)));
-    row.setAttribute('aria-label', `${records.dateText(s.id)}，${sum.count} 下，${sum.good} 下沒有明顯問題。${records.averageText(sum)}`);
+    row.setAttribute('aria-label', `${records.dateText(s.id)}，${sum.count} 下，${records.goodText(sum)}。${records.averageText(sum)}`);
     row.setAttribute('aria-current', s.id === shown?.id);
     row.onclick = () => { showResult(s); showSaved(); $('result').scrollIntoView({behavior: 'smooth'}); };
     return el('li', '', row);
@@ -311,8 +312,9 @@ const PHASES = {
   setup(s, f) {
     const list = checkSetup(f.points, f.aspect, {brightness: brightness(), rollDeg: tilt?.rollDeg ?? null, pitchDeg: tilt?.pitchDeg ?? null});
     const bad = list.find(c => !c.ok);
-    $('setup').replaceChildren(...list.map(c => { const li = document.createElement('li'); li.textContent = c.measured ? c.label : `${c.label}（沒有量到）`; li.className = c.ok && c.measured ? 'ok' : ''; return li; }));
-    $('say').textContent = bad ? bad.say : '很好，站著別動';
+    // Only what is missing, so the list does not cover the person.
+    $('setup').replaceChildren(...list.filter(c => !c.ok || !c.measured).map(c => c.measured ? el('li', '', c.say) : el('li', 'unknown', `${c.label}（沒有量到）`)));
+    if (bad) show(bad.short, 'fix'); else show('站好別動');
     if (bad) {
       s.goodSince = null;
       if (s.badId !== bad.id) { s.badId = bad.id; s.badSince = f.t; }
@@ -346,7 +348,7 @@ const PHASES = {
     if (!rep) return;
     s.reps.push(rep); saveStore(records.withSet(store, toRecord(s, '頁面關閉')));
     const cue = pickCue(rep, s.lastCue); s.lastCue = cue?.id ?? null;
-    $('big').textContent = rep.n; $('say').textContent = rep.flags.length ? (cue ?? ruleById(rep.flags[0])).say : ''; // a repeated problem stays on screen without being said again
+    $('big').textContent = rep.n; show(rep.flags.length ? (cue ?? ruleById(rep.flags[0])).short : '', kind(rep)); // a repeated problem stays on screen without being said again
     speak(cue ? `${rep.n}，${cue.say}` : String(rep.n));
   },
 };
@@ -387,10 +389,10 @@ function finish(reason) {
   }
   const done = toRecord(s, reason), sum = records.summarize(done), worst = sum.problems.find(p => p.id !== 'unclear');
   const saved = !done.reps.length || saveStore(records.withSet(store, done));
-  showResult(done); showSaved();
+  showResult(done); showSaved(); $('again').hidden = false;
   if (!saved) $('status').textContent = '這支手機不讓網頁存紀錄，要留就先複製數據。';
   $('result').scrollIntoView();
-  speak(`結束，${sum.count} 下` + (sum.count ? `，${sum.good} 下沒有明顯問題` : '') + (worst ? `。最常見的是${worst.label}` : ''));
+  speak(`結束，${sum.count} 下` + (sum.count ? `，${records.goodText(sum)}` : '') + (worst ? `。最常見的是${worst.label}` : ''));
 }
 
 // The next set loads a fresh model.
@@ -406,8 +408,8 @@ async function keepScreenOn(s) {
   if (set === s && !wake) wake = lock; else lock?.release().catch(() => {});
 }
 
-$('start').onclick = async () => {
-  fail(''); setState('loading'); $('progress').textContent = '開啟鏡頭';
+$('start').onclick = $('again').onclick = async () => {
+  fail(''); setState('loading'); scrollTo(0, 0); $('progress').textContent = '開啟鏡頭';
   speak('準備'); // iPhone only allows later speech once a tap has started some
   const s = set = {phase: 'setup', id: Date.now(), model: store.model, settings: makeSettings(Number(store.depth), records.activeBaseline(store)), hintAt: -10, pictures: 0, clearPictures: 0,
     reps: [], trace: [], upToSeen: {sec: 0, pictures: 0, clearPictures: 0, trace: 0}, lastCue: null, balanceRef: null};
@@ -433,11 +435,17 @@ async function copy(text, done) {
 }
 $('copy').onclick = () => copy(records.report(shown), '已複製');
 $('claude').onclick = () => copy(records.claudePrompt([shown, ...store.sets.filter(s => s.id < shown.id)]), '已複製，打開 Claude 貼上就好。只有數字，沒有影像。');
+// The baseline changed: refresh the page but stay on the same rep.
+function setBaseline(baseline) {
+  const rep = picked;
+  saveStore({...store, baseline}); showResult(shown);
+  if (shown?.reps.length) pick(rep);
+}
 $('learn').onclick = () => {
-  saveStore({...store, baseline: records.baselineFrom(shown)}); showResult(shown);
+  setBaseline(records.baselineFrom(shown));
   $('status').textContent = '已設為基準，下一組開始用。';
 };
-$('forget').onclick = () => { saveStore({...store, baseline: null}); showResult(shown); };
+$('forget').onclick = () => setBaseline(null);
 $('remove').onclick = () => {
   if (!confirm('刪除這組紀錄？刪了救不回來。')) return;
   const next = records.withoutSet(store, shown.id); showResult(next.sets[0] ?? null); saveStore(next);
@@ -446,11 +454,21 @@ const move = by => pick(Math.min(shown.reps.length - 1, Math.max(0, picked + by)
 $('before').onclick = () => move(-1);
 $('after').onclick = () => move(1);
 $('chart').onkeydown = e => { const by = {ArrowLeft: -1, ArrowDown: -1, ArrowRight: 1, ArrowUp: 1}[e.key]; if (by) { e.preventDefault(); move(by); } };
-$('chart').onpointerdown = $('chart').onpointermove = e => { // a tap, or a finger sliding along the bars
-  if (e.type === 'pointermove' && !e.buttons) return;
+// A tap picks a bar. So does sliding sideways. A finger that only scrolls the page past the chart picks nothing.
+const SLIDE_PX = 8;
+let slideFrom = null;
+function pickAt(x) {
   const box = $('chart').getBoundingClientRect(), n = shown.reps.length;
-  pick(Math.min(n - 1, Math.max(0, Math.floor((e.clientX - box.left) / box.width * n))));
+  pick(Math.min(n - 1, Math.max(0, Math.floor((x - box.left) / box.width * n))));
+}
+$('chart').onpointerdown = e => { if (e.isPrimary) slideFrom = e.clientX; };
+$('chart').onpointermove = e => {
+  if (!e.isPrimary || !e.buttons || slideFrom === null) return;
+  if (Math.abs(e.clientX - slideFrom) >= SLIDE_PX) slideFrom = Infinity; // sliding from here on
+  if (slideFrom === Infinity) pickAt(e.clientX);
 };
+$('chart').onpointerup = e => { if (!e.isPrimary || slideFrom === null) return; pickAt(e.clientX); slideFrom = null; };
+$('chart').onpointercancel = e => { if (e.isPrimary) slideFrom = null; }; // the finger turned out to be scrolling
 $('more').onclick = () => { showAll = true; showSaved(); };
 for (const id of ['facing', 'depth', 'model']) $(id).onchange = () => saveStore({...store, [id]: $(id).value});
 $('model').addEventListener('change', closeModel);
@@ -467,7 +485,7 @@ let opened = null;
 (function squat(t) {
   opened ??= t ?? null;
   const k = still ? 1 : Math.min(1, Math.max(0, (t ?? 0) - (opened ?? 0) - 350) / DROP_MS);
-  drawFigure($('mascot'), between(STANDING, PARALLEL, (1 - Math.cos(Math.PI * k)) / 2));
+  $('mascot').innerHTML = figure(between(STANDING, PARALLEL, (1 - Math.cos(Math.PI * k)) / 2));
   if (k < 1) requestAnimationFrame(squat);
 })();
 </script>
