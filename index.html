@@ -6,22 +6,17 @@
 <meta http-equiv="Content-Security-Policy" content="connect-src 'self' blob:">
 <title>深蹲教練</title>
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" href="icon-180.png">
+<link rel="stylesheet" href="style.css">
 <style>
-:root{color-scheme:light dark;--bg:light-dark(#fff,#0d0d0d);--ink:light-dark(#111,#f4f4f4);--soft:light-dark(#595959,#b0b0b0);--line:light-dark(#d4d4d4,#3a3a3a);--go:#d7ff3e;--bad:light-dark(#b3261e,#ff8a80)}
-*{box-sizing:border-box;min-width:0}
-[hidden]{display:none!important}
-body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 -apple-system,"PingFang TC","Noto Sans TC",sans-serif}
 #stage{position:relative;background:#111;color:#fff;display:grid;place-items:center;overflow:hidden}
 #view{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}
 #view.mirror{transform:scaleX(-1)}
 video{position:absolute;width:2px;height:2px;opacity:.01;top:0;left:0}
-#intro{position:relative;padding:32px 20px;max-width:560px;width:100%}
-h1{font-size:36px;line-height:1.1;margin:0 0 10px}h2{font-size:21px;margin:0 0 12px}
-#intro p{margin:0 0 18px}
-button,select{font:inherit;min-height:44px;border-radius:8px;padding:8px 16px}
-button{border:1px solid currentColor;background:none;color:inherit;cursor:pointer}
-button.main{background:var(--go);border-color:var(--go);color:#111;font-weight:700;font-size:19px;min-height:54px;padding-inline:30px}
-button:disabled{opacity:.55}:focus-visible{outline:3px solid #4c8dff;outline-offset:2px}
+#intro{position:relative;padding:32px max(16px,4vw);max-width:760px;width:100%}
+#intro p{margin:0 0 18px;max-width:520px}
 #error{color:#ffb4ab;font-weight:600}
 #hud{position:absolute;inset:0;padding:14px 18px;pointer-events:none;text-shadow:0 0 8px #000,0 0 3px #000}
 #stop{position:absolute;top:14px;right:18px;pointer-events:auto;background:#000a;color:#fff}
@@ -32,19 +27,28 @@ button:disabled{opacity:.55}:focus-visible{outline:3px solid #4c8dff;outline-off
 #say{position:absolute;left:0;right:0;bottom:max(18px,env(safe-area-inset-bottom));text-align:center;font-size:clamp(28px,8vmin,64px);line-height:1.15;font-weight:700;padding:0 16px}
 body:is([data-state=setup],[data-state=countdown],[data-state=active]){overflow:hidden}
 body:is([data-state=setup],[data-state=countdown],[data-state=active]) #stage{position:fixed;inset:0;z-index:5}
-main{max-width:760px;margin:auto;padding:26px max(16px,4vw) 48px;display:grid;gap:32px}
+h3{font-size:17px;margin:20px 0 4px}#forget{margin-top:10px}
 .set{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:14px}
 .set label{display:grid;gap:4px;font-size:15px;color:var(--soft)}
-select{border:1px solid var(--line);background:var(--bg);color:var(--ink);width:100%}
-ol.how{margin:0;padding-left:1.4em}ol.how li{margin-bottom:6px}
 #headline{font-size:28px;line-height:1.25;font-weight:700;margin:0 0 6px}
 #reps{list-style:none;margin:16px 0;padding:0;border-top:1px solid var(--line)}
 #reps li{display:grid;grid-template-columns:2.2em 1fr;gap:10px;padding:12px 0;border-bottom:1px solid var(--line)}
 #reps b{font-size:22px;line-height:1.2;font-variant-numeric:tabular-nums}
 #reps .flags{font-weight:600;color:var(--bad)}#reps .good{color:inherit}#reps .unclear{color:var(--soft)}
 #reps small{display:block;color:var(--soft);font-size:14px}
-.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
-.note{color:var(--soft);font-size:15px;margin:0}.note a{color:inherit}
+#result p.note+p.note{margin-top:4px}
+#result .row{margin-bottom:10px}
+#status{min-height:1.55em;margin:0}
+#sets{list-style:none;margin:0;padding:0;border-top:1px solid var(--line)}
+#sets li{border-bottom:1px solid var(--line)}
+#sets button{display:grid;grid-template-columns:7.2em 1fr;gap:2px 12px;align-items:center;width:100%;border:0;border-radius:0;padding:12px 0;text-align:left}
+#sets button[aria-current=true] time{font-weight:700}
+#sets time{font-variant-numeric:tabular-nums}
+#sets small{grid-column:2;color:var(--soft);font-size:14px}
+.bars{display:flex;align-items:flex-end;gap:3px;height:22px}
+.bars i{flex:0 1 9px;height:100%;background:var(--ink);border-radius:2px}
+.bars .flags{height:45%;background:var(--bad)}.bars .unclear{background:none;border:1px solid var(--soft)}
+#more{margin-top:12px}
 </style>
 </head>
 <body data-state="idle">
@@ -69,34 +73,56 @@ ol.how{margin:0;padding-left:1.4em}ol.how li{margin-bottom:6px}
   <section id="result" hidden>
     <p id="headline"></p>
     <p class="note" id="common"></p>
+    <p class="note" id="average"></p>
+    <p id="slow" style="color:var(--bad);font-weight:600" hidden></p>
     <ol id="reps"></ol>
-    <div class="row"><button id="copy">複製數據</button><span id="copied" role="status"></span></div>
+    <p class="note" style="margin-bottom:14px">重心 0% 是腳跟，100% 是腳尖。這是估算，誤差大。</p>
+    <div class="row">
+      <button id="claude">複製給 Claude 總結</button><button id="learn">設為我的基準</button><button id="copy">複製數據</button><button id="remove">刪除這組</button>
+    </div>
+    <p class="note" id="status" role="status"></p>
+  </section>
+  <section id="history" hidden>
+    <h2>紀錄</h2>
+    <ol id="sets"></ol>
+    <button id="more" hidden>顯示全部</button>
+    <p class="note" style="margin-top:12px">長條一根是一下。長的沒有明顯問題，短的有，空心的看不清楚。紀錄只存在這支手機。很多天沒開網頁，iPhone 可能會清掉。想長期保存，就先加到主畫面，以後都從那裡開。瀏覽器裡的舊紀錄不會跟過去。</p>
   </section>
   <section>
     <h2>怎麼用</h2>
     <ol class="how">
       <li>手機架在髖部高度，擺正，離你 2.5 到 3 公尺。</li>
-      <li>關掉靜音模式，音量調大。穿貼身一點的衣服，腳要看得到。</li>
-      <li>按「開始一組」，走到定點，側面對著鏡頭站直。位置對了會自動倒數。</li>
+      <li>關掉靜音模式，音量調大。按下開始會說「準備」，沒聽到就先檢查音量。</li>
+      <li>穿貼身一點的衣服，腳要看得到。走到定點，側面對著鏡頭站直。位置對了會自動倒數。</li>
       <li>做完直接走出畫面，5 秒後自動結束。</li>
     </ol>
   </section>
-  <section class="set" aria-label="設定">
-    <label>鏡頭<select id="facing"><option value="user">前鏡頭（看得到畫面）</option><option value="environment">後鏡頭</option></select></label>
-    <label>深度目標<select id="depth"><option value="30">半蹲就好</option><option value="10" selected>大腿大約水平</option><option value="0">水平或更低</option></select></label>
+  <section>
+    <h2>設定</h2>
+    <div class="set">
+      <label>鏡頭<select id="facing"><option value="user">前鏡頭（看得到畫面）</option><option value="environment">後鏡頭</option></select></label>
+      <label>深度目標<select id="depth"><option value="30">半蹲就好</option><option value="10">大腿大約水平</option><option value="0">水平或更低</option></select></label>
+      <label>模型<select id="model"><option value="full">標準</option><option value="heavy">精準（多下載 21 MB，比較慢）</option></select></label>
+    </div>
+    <h3>我的基準</h3>
+    <p class="note" id="baseline"></p>
+    <button id="forget" hidden>取消基準</button>
   </section>
-  <p class="note">判斷門檻是起始值，不是醫學或教練標準，只當輔助。會痛就停，找專業人員看。<br><a href="phase0/">手機效能測試</a></p>
+  <p class="note">判斷門檻是起始值，不是醫學或教練標準，只當輔助。會痛就停，找專業人員看。<br><a href="check.html">用影片檢查角度準不準</a>　<a href="phase0/">手機效能測試</a></p>
 </main>
 <script type="module">
-import {measure, nearSide, checkSetup, makeBaseline, createCounter, pickCue, ruleById, DEFAULT_SETTINGS, BALANCE_OK} from './squat.js';
+import {loadLandmarker} from './model.js';
+import {measure, nearSide, checkSetup, makeStance, createCounter, pickCue, makeSettings, offBalance, ruleById, BASELINE_MIN_REPS, REP_THIGH} from './squat.js';
+import * as records from './records.js';
 
-const VERSION = '第 1 階段 v1', STORE = 'squat-coach', LEFT_SEC = 5;
-const FILES = {wasm: {path: 'lib/vision_wasm_internal.wasm', size: 14936533}, model: {path: 'lib/pose_full.task', size: 9398198}};
+const LEFT_SEC = 5, SETS_SHOWN = 10;
+const SLOW = 8; // pictures per second. Real recordings thinned to fewer than this were judged wrong
 const $ = id => document.getElementById(id);
 const cam = $('cam'), view = $('view'), ctx = view.getContext('2d');
 const now = () => performance.now() / 1000;
 
-let landmarker = null, stream = null, wake = null, tilt = null, set = null, lastSet = null;
+let model = null, stream = null, wake = null, tilt = null, set = null;
+let store = records.emptyStore(), shown = null, showAll = false; // model: a promise. shown: the saved set on screen
 
 // ---- Screen ----
 
@@ -104,36 +130,54 @@ function setState(name) {
   document.body.dataset.state = name;
   const live = name !== 'idle' && name !== 'loading';
   $('intro').hidden = live; $('hud').hidden = !live;
-  $('start').disabled = name === 'loading';
+  $('start').disabled = $('model').disabled = name === 'loading';
   $('setup').hidden = name !== 'setup'; $('big').hidden = name === 'setup';
   $('big').textContent = name === 'active' ? '0' : ''; $('say').textContent = '';
 }
 const fail = text => { $('error').textContent = text; $('error').hidden = !text; };
 
-const one = (x, digits = 0) => x.toFixed(digits);
-const depthText = d => Math.abs(d) < 3 ? '大約水平' : d > 0 ? `高於水平 ${one(d)}°` : `低於水平 ${one(-d)}°`;
-const repText = r => r.clear
-  ? `${depthText(r.depthDeg)}，前傾 ${one(r.trunkLeanDeg)}°，重心 ${one(r.balancePct)}%，下 ${one(r.downSec, 1)} 秒、上 ${one(r.upSec, 1)} 秒` : '身體有部分看不清楚，這下只計次';
+const el = (tag, className, ...children) => { const e = document.createElement(tag); e.className = className; e.append(...children); return e; };
+const kind = r => !r.clear ? 'unclear' : records.isGood(r) ? 'good' : 'flags';
 
 function showResult(s) {
+  shown = s; $('result').hidden = !s; $('status').textContent = '';
   if (!s) return;
-  const good = s.reps.filter(r => r.clear && !r.flags.length).length, tally = {};
-  s.reps.flatMap(r => r.flags).forEach(id => tally[id] = (tally[id] ?? 0) + 1);
-  $('headline').textContent = s.reps.length ? `${s.reps.length} 下，${good} 下沒有明顯問題` : '這組沒有數到深蹲';
-  $('common').textContent = Object.entries(tally).sort((a, b) => b[1] - a[1]).map(([id, n]) => `${ruleById(id).label} ${n} 下`).join('，');
-  $('reps').replaceChildren(...s.reps.map(r => {
-    const li = document.createElement('li'), b = document.createElement('b'), d = document.createElement('div'), f = document.createElement('span'), m = document.createElement('small');
-    b.textContent = r.n; f.textContent = r.flags.map(id => ruleById(id).label).join('、') || '沒有明顯問題';
-    f.className = !r.clear ? 'unclear' : r.flags.length ? 'flags' : 'good'; m.textContent = repText(r);
-    d.append(f, m); li.append(b, d); return li;
-  }));
-  $('copied').textContent = ''; $('result').hidden = false;
+  const sum = records.summarize(s);
+  $('headline').textContent = sum.count ? `${sum.count} 下，${sum.good} 下沒有明顯問題` : '這組沒有數到深蹲';
+  $('common').textContent = sum.problems.map(p => `${p.label} ${p.n} 下`).join('，');
+  $('average').textContent = records.averageText(sum);
+  $('slow').hidden = !sum.count || s.pictures / s.sec >= SLOW;
+  $('slow').textContent = `這組每秒只看了 ${Math.floor(s.pictures / s.sec)} 張，太慢，結果不可靠。${store.model === 'heavy' ? '請到設定把模型改回標準。' : '關掉其他 App，讓手機涼一下再試。'}`;
+  $('reps').replaceChildren(...s.reps.map(r => el('li', '', el('b', '', r.n), el('div', '', el('span', kind(r), records.verdictText(r)), el('small', '', records.repText(r))))));
+  $('claude').hidden = !sum.count;
+  $('remove').hidden = !store.sets.some(x => x.id === s.id); // a set without reps is shown but not kept
+  $('learn').hidden = !records.baselineFrom(s) || store.baseline?.id === s.id;
+  if (!records.activeBaseline(store) && !$('learn').hidden) $('status').textContent = sum.good * 2 > sum.count ? '如果這組做得標準，按「設為我的基準」。之後會跟你自己比，判斷更準。'
+    : '這組多半有問題。設為基準後，同樣的情況就不再提醒，所以確定動作標準才設。';
 }
 
-const report = s => [`深蹲教練 ${VERSION}`, `時間：${s.at}，${Math.round(s.sec)} 秒，深度目標 ${s.depthLimitDeg}°，結束原因：${s.reason}`,
-  `速度：${one(s.pictures / Math.max(s.sec, 1), 1)} 張／秒，看得清楚 ${one(s.clearPictures / Math.max(s.pictures, 1) * 100)}%`,
-  ...s.reps.map(r => `${r.n}. ${r.flags.map(id => ruleById(id).label).join('、') || 'OK'}｜${r.clear ? `${repText(r)}，腳跟 ${one(r.heelLiftPct, 1)}%，起身多前傾 ${one(r.hipsFirstDeg)}°` : ''}`),
-  `大腿角度（每 0.2 秒）：${s.trace.join(' ')}`].join('\n');
+function showSaved() {
+  const {sets, baseline} = store;
+  $('history').hidden = !sets.length;
+  $('more').hidden = showAll || sets.length <= SETS_SHOWN;
+  $('sets').replaceChildren(...sets.slice(0, showAll ? undefined : SETS_SHOWN).map(s => {
+    const sum = records.summarize(s), bars = el('span', 'bars', ...s.reps.map(r => el('i', kind(r))));
+    const row = el('button', '', el('time', '', records.dateText(s.id)), bars, el('small', '', `${sum.count} 下，${sum.good} 下沒有明顯問題。${records.averageText(sum)}`));
+    row.setAttribute('aria-current', s.id === shown?.id);
+    row.onclick = () => { showResult(s); showSaved(); $('result').scrollIntoView({behavior: 'smooth'}); };
+    return el('li', '', row);
+  }));
+  const limits = makeSettings(0, baseline), fits = records.activeBaseline(store);
+  $('baseline').textContent = baseline && !fits ? `用 ${records.dateText(baseline.id)} 那組，但那組用的是${records.modelText[baseline.model]}模型，現在不會用到。換回去，或用現在的模型重設一次。` : baseline
+    ? `用 ${records.dateText(baseline.id)} 那組。前傾超過 ${Math.round(limits.leanLimitDeg)}° 或腳跟比那組多抬小腿長的 5% 才提醒。換位置架手機、換鞋子，最好重設一次。`
+    : `還沒有。做一組你覺得標準的動作，至少 ${BASELINE_MIN_REPS} 下，再按「設為我的基準」。沒有基準時，腳跟離地只抓得到很明顯的。`;
+  $('forget').hidden = !baseline;
+}
+
+function saveStore(next) {
+  store = next; showSaved();
+  try { localStorage.setItem(records.STORE, JSON.stringify(store)); return true; } catch { return false; }
+}
 
 // ---- Phone ----
 
@@ -170,32 +214,9 @@ async function openCamera(facing) {
 const cameraHelp = e => e?.name === 'NotAllowedError' ? '鏡頭沒有開啟。請在瀏覽器設定裡允許這個網站使用相機，再試一次。'
   : e?.name === 'NotFoundError' ? '找不到鏡頭。' : `鏡頭打不開：${e?.message || e}`;
 
-async function download({path, size}, label) {
-  const res = await fetch(path);
-  if (!res.ok) throw Error(`${label}下載失敗（${res.status}）`);
-  const reader = res.body.getReader(), parts = []; let got = 0;
-  for (;;) {
-    const {done, value} = await reader.read(); if (done) break;
-    parts.push(value); got += value.length;
-    $('progress').textContent = `下載${label} ${one(got / 1e6, 1)}／${one(size / 1e6, 1)} MB`;
-  }
-  return new Blob(parts, {type: 'application/wasm'});
-}
-async function loadModel() {
-  if (landmarker) return;
-  const {PoseLandmarker} = await import('./lib/vision_bundle.mjs');
-  const wasmUrl = URL.createObjectURL(await download(FILES.wasm, '執行檔'));
-  const model = new Uint8Array(await (await download(FILES.model, '模型')).arrayBuffer());
-  $('progress').textContent = '啟動模型，約需幾秒';
-  const make = delegate => PoseLandmarker.createFromOptions({wasmLoaderPath: 'lib/vision_wasm_internal.js', wasmBinaryPath: wasmUrl},
-    {baseOptions: {modelAssetBuffer: model.slice(), delegate}, runningMode: 'VIDEO', numPoses: 1});
-  landmarker = await make('GPU').catch(() => make('CPU'));
-  URL.revokeObjectURL(wasmUrl);
-}
-
 // ---- One set ----
 
-function draw(points, m) {
+function draw(points, m, balanceRef) {
   const w = view.width, h = view.height;
   ctx.drawImage(cam, 0, 0, w, h);
   if (!m) return;
@@ -205,7 +226,7 @@ function draw(points, m) {
   for (const n of ['shoulder', 'hip', 'knee', 'ankle', 'heel', 'toe']) ctx.lineTo(...at(j[n]));
   ctx.stroke();
   // Line of force: from the body's centre of mass straight down to the foot.
-  ctx.strokeStyle = ctx.fillStyle = m.balancePct >= BALANCE_OK[0] && m.balancePct <= BALANCE_OK[1] ? '#d7ff3e' : '#ff6b5e';
+  ctx.strokeStyle = ctx.fillStyle = balanceRef !== null && m.thighDeg < REP_THIGH && offBalance(m.balancePct, balanceRef) ? '#ff6b5e' : '#d7ff3e';
   const [x, y] = at(m.com);
   ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x, Math.max(at(j.heel)[1], at(j.toe)[1])); ctx.stroke();
   ctx.beginPath(); ctx.arc(x, y, h / 70, 0, 7); ctx.fill();
@@ -218,7 +239,7 @@ const PHASES = {
   setup(s, f) {
     const list = checkSetup(f.points, f.aspect, {brightness: brightness(), rollDeg: tilt?.rollDeg ?? null, pitchDeg: tilt?.pitchDeg ?? null});
     const bad = list.find(c => !c.ok);
-    $('setup').replaceChildren(...list.map(c => { const li = document.createElement('li'); li.textContent = c.label; li.className = c.ok ? 'ok' : ''; return li; }));
+    $('setup').replaceChildren(...list.map(c => { const li = document.createElement('li'); li.textContent = c.measured ? c.label : `${c.label}（沒有量到）`; li.className = c.ok && c.measured ? 'ok' : ''; return li; }));
     $('say').textContent = bad ? bad.say : '很好，站著別動';
     if (bad) {
       s.goodSince = null;
@@ -238,26 +259,27 @@ const PHASES = {
     if (standing) s.still.push(f.m);
     const left = 3 - Math.floor(f.t - s.countFrom);
     if (left > 0) { if (left < s.spoken) { s.spoken = left; $('big').textContent = left; speak(String(left)); } return; }
-    const settings = {...DEFAULT_SETTINGS, depthLimitDeg: s.depthLimitDeg};
-    s.counter = createCounter(makeBaseline(s.still), settings);
+    const stance = makeStance(s.still);
+    s.balanceRef = s.settings.balanceRef ?? stance.balancePct;
+    s.counter = createCounter(stance, s.settings);
     s.began = s.seenAt = f.t; setState(s.phase = 'active'); speak('開始');
   },
   active(s, f) {
     const seen = !!f.m?.seen;
-    s.pictures++; s.sec = f.t - s.began;
-    if (seen) { s.seenAt = f.t; s.clearPictures++; }
-    while (s.trace.length <= s.sec * 5) s.trace.push(seen ? Math.round(f.m.thighDeg) : 'x');
+    s.pictures++;
+    while (s.trace.length <= (f.t - s.began) * 5) s.trace.push(seen ? Math.round(f.m.thighDeg) : 'x');
+    if (seen) { s.seenAt = f.t; s.clearPictures++; s.upToSeen = {sec: f.t - s.began, pictures: s.pictures, clearPictures: s.clearPictures, trace: s.trace.length}; }
     if (f.t - s.seenAt > LEFT_SEC) return finish('離開畫面');
     const rep = s.counter.push(seen ? {t: f.t, ...f.m} : {t: f.t, seen: false});
     if (!rep) return;
-    s.reps.push(rep); save(s);
+    s.reps.push(rep); saveStore(records.withSet(store, toRecord(s, '頁面關閉')));
     const cue = pickCue(rep, s.lastCue); s.lastCue = cue?.id ?? null;
-    $('big').textContent = rep.n; $('say').textContent = cue?.say ?? '';
+    $('big').textContent = rep.n; $('say').textContent = rep.flags.length ? (cue ?? ruleById(rep.flags[0])).say : ''; // a repeated problem stays on screen without being said again
     speak(cue ? `${rep.n}，${cue.say}` : String(rep.n));
   },
 };
 
-function loop(s) {
+function loop(s, landmarker) {
   let lastTime = -1;
   const step = () => {
     if (set !== s) return;
@@ -266,20 +288,18 @@ function loop(s) {
     lastTime = cam.currentTime;
     if (view.width !== cam.videoWidth || view.height !== cam.videoHeight) { view.width = cam.videoWidth; view.height = cam.videoHeight; }
     let points;
-    try { points = landmarker.detectForVideo(cam, performance.now()).landmarks[0]; } catch (e) { fail(`辨識出錯：${e?.message || e}`); return finish('辨識出錯'); }
+    try { points = landmarker.detectForVideo(cam, performance.now()).landmarks[0]; } catch (e) { return modelBroke(`辨識出錯：${e?.message || e}`); }
     const aspect = cam.videoWidth / cam.videoHeight;
     const m = points ? measure(points, aspect, s.side ?? nearSide(points)) : null;
-    draw(points, m);
+    draw(points, m, s.balanceRef);
     PHASES[s.phase](s, {t: now(), points, aspect, m});
   };
   nextFrame(step);
 }
 
-function save(s) {
-  const {at, sec, depthLimitDeg, reason, pictures, clearPictures, reps, trace} = s;
-  lastSet = {at, sec, depthLimitDeg, reason, pictures, clearPictures, reps, trace};
-  try { localStorage.setItem(STORE, JSON.stringify({set: lastSet, facing: $('facing').value, depth: $('depth').value})); } catch {}
-}
+// Leaves out the seconds after the person walked off.
+const toRecord = ({id, model, settings, reps, trace, upToSeen}, reason) => ({id, reason, model, settings, reps, ...upToSeen, trace: trace.slice(0, upToSeen.trace)});
+
 function closeCamera() {
   stream?.getTracks().forEach(t => t.stop()); stream = null; cam.srcObject = null;
   wake?.release().catch(() => {}); wake = null;
@@ -289,35 +309,74 @@ function closeCamera() {
 function finish(reason) {
   const s = set; if (!s) return;
   set = null; closeCamera(); setState('idle');
-  if (s.phase !== 'active') return; // stopped before the set began: nothing to show
-  s.reason = reason; save(s); showResult(lastSet);
+  if (s.phase !== 'active') { // stopped before the set began: nothing to show
+    if (reason !== '手動結束') fail(`${reason}，請再按一次「開始一組」。`);
+    return;
+  }
+  const done = toRecord(s, reason), sum = records.summarize(done), worst = sum.problems.find(p => p.id !== 'unclear');
+  const saved = !done.reps.length || saveStore(records.withSet(store, done));
+  showResult(done); showSaved();
+  if (!saved) $('status').textContent = '這支手機不讓網頁存紀錄，要留就先複製數據。';
   $('result').scrollIntoView();
-  speak(`結束，${s.reps.length} 下`);
+  speak(`結束，${sum.count} 下` + (sum.count ? `，${sum.good} 下沒有明顯問題` : '') + (worst ? `。最常見的是${worst.label}` : ''));
+}
+
+// The next set loads a fresh model.
+function closeModel() { model?.then(m => m.close()).catch(() => {}); model = null; }
+function modelBroke(why) {
+  closeModel();
+  finish('辨識中斷');
+  if (why) fail(why);
+}
+async function keepScreenOn(s) {
+  let lock = null;
+  try { lock = await navigator.wakeLock?.request('screen'); } catch {}
+  if (set === s && !wake) wake = lock; else lock?.release().catch(() => {});
 }
 
 $('start').onclick = async () => {
   fail(''); setState('loading'); $('progress').textContent = '開啟鏡頭';
   speak('準備'); // iPhone only allows later speech once a tap has started some
-  const s = set = {phase: 'setup', at: new Date().toLocaleString('zh-TW'), depthLimitDeg: Number($('depth').value), reason: '頁面關閉', hintAt: -10,
-    sec: 0, pictures: 0, clearPictures: 0, reps: [], trace: [], lastCue: null};
+  const s = set = {phase: 'setup', id: Date.now(), model: store.model, settings: makeSettings(Number(store.depth), records.activeBaseline(store)), hintAt: -10, pictures: 0, clearPictures: 0,
+    reps: [], trace: [], upToSeen: {sec: 0, pictures: 0, clearPictures: 0, trace: 0}, lastCue: null, balanceRef: null};
   watchTilt();
-  try { await openCamera($('facing').value); } catch (e) { set = null; closeCamera(); setState('idle'); return fail(cameraHelp(e)); }
-  try { await loadModel(); } catch (e) { set = null; closeCamera(); setState('idle'); return fail(`模型載入失敗：${e?.message || e}`); }
+  try { await openCamera(store.facing); } catch (e) { set = null; closeCamera(); setState('idle'); return fail(cameraHelp(e)); }
+  let landmarker;
+  // A model that was swapped out can still report a loss later. Only the current one matters.
+  const mine = model ??= loadLandmarker(store.model, text => $('progress').textContent = text, () => { if (model === mine) modelBroke(); });
+  try { landmarker = await mine; } catch (e) { model = null; if (set !== s) return; set = null; closeCamera(); setState('idle'); return fail(`模型載入失敗：${e?.message || e}`); }
   if (set !== s) return;
-  view.className = $('facing').value === 'user' ? 'mirror' : '';
-  try { wake = await navigator.wakeLock?.request('screen'); } catch {}
-  setState('setup'); loop(s);
+  view.className = store.facing === 'user' ? 'mirror' : '';
+  keepScreenOn(s);
+  setState('setup'); loop(s, landmarker);
 };
 $('stop').onclick = () => finish('手動結束');
-document.addEventListener('visibilitychange', () => { if (document.hidden && document.body.dataset.state !== 'loading') finish('螢幕關閉或離開頁面'); });
-$('copy').onclick = async () => {
-  try { await navigator.clipboard.writeText(report(lastSet)); $('copied').textContent = '已複製'; } catch { $('copied').textContent = '複製失敗，請再按一次'; }
-};
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden) { if (set && !wake) keepScreenOn(set); } // the phone refuses while hidden, as when leaving during the download
+  else if (document.body.dataset.state !== 'loading') finish('螢幕關閉或離開頁面');
+});
 
-try {
-  const old = JSON.parse(localStorage.getItem(STORE));
-  if (old) { $('facing').value = old.facing; $('depth').value = old.depth; lastSet = old.set; showResult(lastSet); }
-} catch {}
+async function copy(text, done) {
+  try { await navigator.clipboard.writeText(text); $('status').textContent = done; } catch { $('status').textContent = '複製失敗，請再按一次'; }
+}
+$('copy').onclick = () => copy(records.report(shown), '已複製');
+$('claude').onclick = () => copy(records.claudePrompt([shown, ...store.sets.filter(s => s.id < shown.id)]), '已複製，打開 Claude 貼上就好。只有數字，沒有影像。');
+$('learn').onclick = () => {
+  saveStore({...store, baseline: records.baselineFrom(shown)}); showResult(shown);
+  $('status').textContent = '已設為基準，下一組開始用。';
+};
+$('forget').onclick = () => { saveStore({...store, baseline: null}); showResult(shown); };
+$('remove').onclick = () => {
+  if (!confirm('刪除這組紀錄？刪了救不回來。')) return;
+  const next = records.withoutSet(store, shown.id); showResult(next.sets[0] ?? null); saveStore(next);
+};
+$('more').onclick = () => { showAll = true; showSaved(); };
+for (const id of ['facing', 'depth', 'model']) $(id).onchange = () => saveStore({...store, [id]: $(id).value});
+$('model').addEventListener('change', closeModel);
+
+try { store = records.parseStore(localStorage.getItem(records.STORE)); } catch {} // storage can be switched off
+for (const id of ['facing', 'depth', 'model']) $(id).value = store[id];
+showResult(store.sets[0] ?? null); showSaved();
 setState('idle');
 </script>
 </body>
