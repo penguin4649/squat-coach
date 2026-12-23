@@ -36,16 +36,18 @@ const PHONE_SIDE = '手機放在身體側面，約坐著時胸口的高度，離
 // ---- Exercises judged by cycle.js ----
 // signal: the joint that goes out and back. start: whether it starts straight or bent. swing: the least movement that counts.
 // lift: 1 when lifting the weight makes the signal grow, -1 when it shrinks. needs: joints that must be in view.
-// faces: from the first to the second joint is forward. stays: how far the body may move before it counts as having got up. footPct only where no plate covers the feet. hipDeg: straighter than this is standing.
+// faces: from the first to the second joint is forward. stays: how far the body may move before it counts as having got up. footPct only where no plate covers the feet. proppedPct: the chest must stay this high above the elbows. hanging: the hands stay above where the shoulders hung. hipDeg: straighter than this is standing.
 // needs of an exercise that hangs or leans on fixed hands leave the hands out: they are only looked at in the start position.
 // grip: the joint that holds or stands on the weight, which must be back where it was for a rep to count. Only where the machine or rack fixes that place. pace: time the rep by the height of this joint.
 // words: what the two halves of a rep are called, when 放下 and 出力 do not fit.
-// anyAngle: may be filmed at a slant.
+// anyAngle: may be filmed at a slant. from: where it is filmed from, in words. half: filmed from the front, but judged by the clearer half alone.
+// countdown: false where holding the start position is tiring.
 // hold: nothing goes out and back, the person holds still and the time counts.
 // notes: what a number means, when its name does not say it.
 // bar: what a longer bar on the chart means, and the values at no bar and at a full one.
 const FLOOR = '把手機橫著立在地上或矮凳上，在身體側面，離 2 到 3 公尺。';
 const LEGS = ['shoulder', 'hip', 'knee', 'ankle'], ARMS = ['shoulder', 'elbow', 'wrist', 'hip'];
+const SEATED = m => m.joints.knee.y - m.joints.hip.y < 0.65 * m.trunk; // from the front: standing, the knees are much lower
 const SITTING = {trunkDeg: 50, hipPct: 60}; // well past the sway that is only flagged
 const CYCLES = [
   {
@@ -132,7 +134,7 @@ const CYCLES = [
   {
     id: 'hip-thrust', name: '臀推、臀橋', group: '腿', view: 'side', needs: ['shoulder', 'hip', 'knee', 'ankle'], faces: ['hip', 'knee'],
     signal: 'hipDeg', start: 'bent', swing: 20, lift: 1, stays: {trunkDeg: 80, hipPct: 110},
-    anyAngle: true,
+    anyAngle: true, from: '側面或斜前方',
     place: '手機放在身體側面，約椅子高，離 2 到 3 公尺。有槓片時，往腳那一側移到斜前方，槓片才不會擋住髖部。', ready: {short: '屁股先放低', say: '背靠好，腳踩穩，屁股先放低', ok: m => m.hipDeg < 150 && m.kneeDeg < 130 && m.leanDeg > 25},
     rules: [
       {id: 'short', label: '沒推到頂', short: '髖再推高', say: '髖再往上推，身體推平', key: 'straightDeg', under: 158, margin: 8},
@@ -145,7 +147,7 @@ const CYCLES = [
   {
     id: 'hip-abduction', name: '腿外展機（往外打開）', group: '腿', view: 'front', needs: ['shoulder', 'hip', 'knee'], faces: ['hip', 'knee'],
     signal: 'spreadPct', start: 'bent', swing: 50, lift: 1, stays: {trunkDeg: 50, hipPct: 60}, words: ['合回', '打開'],
-    place: '手機放在正前方，約膝蓋到胸口高，離 2 到 3 公尺。', ready: {short: '腿先併攏', say: '面對鏡頭坐好，腿先併攏', ok: m => m.spreadPct < 130},
+    place: '手機放在正前方，約膝蓋到胸口高，離 2 到 3 公尺。', ready: {short: '腿先併攏', say: '面對鏡頭坐好，腿先併攏', ok: m => m.spreadPct < 130 && SEATED(m)},
     rules: [
       {id: 'short', label: '沒打開到底', short: '再打開一點', say: '再打開一點', key: 'widePct', under: 150, margin: 25},
       {id: 'shallow', label: '沒合回來', short: '再合回一點', say: '回來時再併攏一點', key: 'narrowPct', over: 120, margin: 25},
@@ -158,8 +160,8 @@ const CYCLES = [
   },
   {
     id: 'hip-adduction', name: '腿內收機（往內夾）', group: '腿', view: 'front', needs: ['shoulder', 'hip', 'knee'], faces: ['hip', 'knee'],
-    signal: 'spreadPct', start: 'straight', swing: 50, lift: -1, stays: {trunkDeg: 50, hipPct: 60}, words: ['打開', '夾'],
-    place: '手機放在正前方，約膝蓋到胸口高，離 2 到 3 公尺。', ready: {short: '腿先打開', say: '面對鏡頭坐好，腿先打開', ok: m => m.spreadPct > 120},
+    signal: 'spreadPct', start: 'straight', swing: 50, lift: -1, drift: 30, stays: {trunkDeg: 50, hipPct: 60}, words: ['打開', '夾'],
+    place: '手機放在正前方，約膝蓋到胸口高，離 2 到 3 公尺。', ready: {short: '腿先打開', say: '面對鏡頭坐好，腿先打開', ok: m => m.spreadPct > 120 && SEATED(m)},
     rules: [
       {id: 'shallow', label: '沒夾到底', short: '再夾緊一點', say: '再夾緊一點', key: 'narrowPct', over: 100, margin: 25},
       {id: 'short', label: '沒打開到底', short: '再打開一點', say: '回去時再打開一點', key: 'widePct', under: 140, margin: 25},
@@ -173,7 +175,7 @@ const CYCLES = [
   {
     id: 'calf-raise', name: '站姿提踵', group: '腿', view: 'side', needs: ['hip', 'knee', 'ankle', 'toe'], faces: ['ankle', 'toe'],
     signal: 'footDeg', start: 'bent', swing: 14, lift: 1, stays: {hipPct: 70},
-    place: '手機放在身體側面，約膝蓋高，離 1.5 到 2.5 公尺。從髖到腳尖都要拍得到，腳不能被擋住。', ready: {short: '腳跟先放低', say: '腳跟先放低', ok: m => m.footDeg < 135},
+    place: '手機放在身體側面，約膝蓋高，離 1.5 到 2.5 公尺。從髖到腳尖都要拍得到，腳不能被擋住。', ready: {short: '腳跟先放低', say: '腳跟先放低', ok: m => m.footDeg < 135 && m.kneeDeg > 145 && m.joints.knee.y - m.joints.hip.y > 0.7 * Math.hypot(m.joints.ankle.x - m.joints.knee.x, m.joints.ankle.y - m.joints.knee.y)},
     rules: [
       {id: 'short', label: '踮不夠高', short: '再踮高一點', say: '再踮高一點', key: 'straightDeg', under: 138, margin: 8},
       {id: 'shallow', label: '腳跟沒放低', short: '腳跟再低', say: '腳跟再放低一點', key: 'bentDeg', over: 128, margin: 8},
@@ -240,23 +242,23 @@ const CYCLES = [
     pads: [[-30, -14, 34, -14], [44, 16, 74, 16]],
   },
   {
-    id: 'pull-up', name: '引體向上', group: '背和髖', view: 'side', needs: ['shoulder', 'hip'], faces: ['shoulder', 'elbow'],
-    signal: 'toHandsPct', start: 'bent', swing: 35, lift: 1, stays: {handPct: 60}, grip: 'wrist', words: ['放下', '拉'],
+    id: 'pull-up', name: '引體向上', group: '背和髖', view: 'front', half: true, from: '正面或背面', needs: ['shoulder', 'hip'], faces: ['shoulder', 'elbow'],
+    signal: 'toHandsPct', start: 'bent', swing: 35, lift: 1, countdown: false, stays: {hanging: true, hipPct: 200}, grip: 'wrist', words: ['放下', '拉'],
     anyAngle: true,
-    place: '手機放在正前方或正後方，約胸口高，離 2.5 到 3 公尺。手和槓都要拍得到。', ready: {short: '先吊好', say: '握住槓吊好，手伸直', ok: m => m.joints.wrist.v > 0.5 && m.elbowDeg > 135 && m.joints.wrist.y < m.joints.shoulder.y - 0.5 * m.trunk},
+    place: '手機放在正前方或正後方，約胸口高，離 2.5 到 3 公尺。手和槓都要拍得到。', after: '上槓吊好，聽到「開始」再拉。', ready: {short: '先吊好', say: '握住槓吊好，手伸直', ok: m => m.joints.wrist.v > 0.5 && m.elbowDeg > 135 && m.joints.wrist.y < m.joints.shoulder.y - 0.5 * m.trunk},
     rules: [
       {id: 'shallow', label: '沒拉到頂', short: '再拉高一點', say: '再拉高一點，下巴過槓', key: 'toHandsPct', under: 65, margin: 10},
-      {id: 'short', label: '手沒放直', short: '手放直一點', say: '下來時手再放直一點', key: 'leftPct', over: 18, margin: 10},
+      {id: 'short', label: '手沒放直', short: '手放直一點', say: '下來時手再放直一點', key: 'leftPct', over: 18, fixed: true},
       tooFast('慢慢放下來'),
     ],
-    numbers: {toHandsPct: '拉高', leftPct: '沒放到底'}, bar: {key: 'toHandsPct', text: '每一下拉多高', longer: '拉得越高', from: 0, to: 100},
-    notes: {toHandsPct: '拉高 0% 是吊直，100% 是肩膀到手的高度。', leftPct: '沒放到底是下來後離吊直還差多少。'},
-    demo: {both: {wrist: [0, 215], elbow: 1, thigh: -84, shank: -130}, start: {hip: [-22, 8], trunk: 80}, end: {hip: [-44, 95], trunk: 74}},
-    pads: [[-60, 219, 60, 219]],
+    numbers: {toHandsPct: '拉高', leftPct: '離吊直還差'}, bar: {key: 'toHandsPct', text: '每一下拉多高', longer: '拉得越高', from: 0, to: 100},
+    notes: {toHandsPct: '拉高 0% 是吊直，100% 是肩膀到手的高度。'},
+    demo: {both: {wrist: [58, 207]}, start: {hip: [17, 0], shoulder: [34, 100], elbow: [50, 155], knee: [18, -85], ankle: [16, -168]}, end: {hip: [17, 95], shoulder: [34, 195], elbow: [84, 152], knee: [18, 10], ankle: [16, -73]}},
+    pads: [[-90, 210, 90, 210]],
   },
   {
     id: 'bent-row', name: '俯身划船（啞鈴、槓鈴）', group: '背和髖', view: 'side', needs: ARMS, faces: ['hip', 'shoulder'],
-    signal: 'elbowDeg', start: 'straight', swing: 35, lift: -1, stays: {trunkDeg: 45, hipPct: 70}, words: ['放下', '拉'],
+    signal: 'elbowDeg', start: 'straight', swing: 35, lift: -1, stays: {trunkDeg: 45, hipPct: 70}, countdown: false, words: ['放下', '拉'],
     place: '手機放在身體側面，約髖部高，離 2 到 3 公尺。單手划船時，放在拿啞鈴的那一側。', ready: {short: '彎腰手伸直', say: '彎腰拿好重量，手先伸直', ok: m => m.elbowDeg > 130 && m.leanDeg > 30 && m.joints.wrist.y > m.joints.shoulder.y},
     rules: [
       {id: 'sway', label: '身體晃動', short: '身體別晃', say: '身體別晃，用背拉', key: 'swayDeg', over: 35, margin: 12},
@@ -285,7 +287,7 @@ const CYCLES = [
   {
     id: 'bench-press', name: '臥推', group: '胸和肩', view: 'side', needs: ARMS, faces: ['shoulder', 'hip'],
     signal: 'elbowDeg', start: 'straight', swing: 35, lift: 1, stays: {trunkDeg: 30, hipPct: 60}, grip: 'wrist', pace: 'wrist',
-    anyAngle: true,
+    anyAngle: true, from: '斜前方',
     place: '手機放在腳那一側的斜前方，約 45 度，比椅子高一點，離 2 到 3 公尺。從正側面拍，槓片會擋住手，數不準。', ready: {short: '手先伸直', say: '躺好，把槓撐起來，手伸直', ok: m => m.elbowDeg > 135 && m.leanDeg > 25},
     rules: [
       {id: 'shallow', label: '放不夠低', short: '再放低一點', say: '再放低一點', key: 'bentDeg', over: 100, margin: 12},
@@ -312,30 +314,30 @@ const CYCLES = [
   },
   {
     id: 'dip', name: '雙槓撐體', group: '胸和肩', view: 'side', needs: ['shoulder', 'hip'], faces: ['hip', 'knee'],
-    signal: 'toHandsPct', start: 'bent', swing: 22, lift: -1, stays: {trunkDeg: 60, handPct: 60}, grip: 'wrist', words: ['下去', '撐起'],
+    signal: 'toHandsPct', start: 'bent', swing: 22, lift: -1, stays: {trunkDeg: 60, handPct: 60}, grip: 'wrist', countdown: false, words: ['下去', '撐起'], from: '側面或斜前方',
     anyAngle: true,
-    place: '手機放在身體側面，約胸口高，離 2 到 3 公尺。可以稍微偏前面。手和肩膀都要拍得到。', ready: {short: '手先撐直', say: '撐好，手先伸直', ok: m => m.joints.wrist.v > 0.5 && m.elbowDeg > 125 && m.joints.wrist.y > m.joints.shoulder.y + 0.5 * m.trunk},
+    place: '手機放在身體側面，約胸口高，離 2 到 3 公尺。可以稍微偏前面。手和肩膀都要拍得到。', after: '先撐上去停好，聽到「開始」再做。', ready: {short: '手先撐直', say: '撐好，手先伸直', ok: m => m.joints.wrist.v > 0.5 && m.elbowDeg > 125 && m.joints.wrist.y > m.joints.shoulder.y + 0.5 * m.trunk},
     rules: [
       {id: 'shallow', label: '下去不夠低', short: '再低一點', say: '再下去一點', key: 'toHandsPct', under: 35, margin: 8},
-      {id: 'short', label: '手沒撐直', short: '手撐直', say: '起來時手撐直', key: 'leftPct', over: 12, margin: 8},
+      {id: 'short', label: '手沒撐直', short: '手撐直', say: '起來時手撐直', key: 'leftPct', over: 12, fixed: true},
       {...tooFast('慢慢下去'), label: '下去太快', short: '慢慢下去'},
     ],
-    numbers: {toHandsPct: '下去多深', leftPct: '沒撐到頂'}, bar: {key: 'toHandsPct', text: '每一下下去多低', longer: '下去越低', from: 0, to: 80},
-    notes: {toHandsPct: '下去多深是肩膀往手靠近的比例，手撐直是 0%。', leftPct: '沒撐到頂是起來後離撐直還差多少。'},
+    numbers: {toHandsPct: '下降幅度', leftPct: '離撐直還差'}, bar: {key: 'toHandsPct', text: '每次下降多少', longer: '下降越多', from: 0, to: 80},
+    notes: {toHandsPct: '下降幅度是肩膀往手靠近的比例，手撐直是 0%。'},
     demo: {both: {wrist: [0, 0], elbow: 1, thigh: -84, shank: -140}, start: {hip: [-17, 9], trunk: 80}, end: {hip: [-28, -39], trunk: 65}},
     pads: [[-70, -5, 70, -5]],
   },
   {
-    id: 'chest-fly', name: '蝴蝶機夾胸、飛鳥', group: '胸和肩', view: 'front', needs: ['shoulder', 'elbow', 'wrist', 'hip'], faces: ['hip', 'knee'],
-    signal: 'closePct', start: 'bent', swing: 40, lift: 1, drift: 40, stays: {trunkDeg: 40, hipPct: 60}, words: ['打開', '夾'],
+    id: 'chest-fly', name: '蝴蝶機夾胸', group: '胸和肩', view: 'front', needs: ['shoulder', 'elbow', 'wrist', 'hip'], faces: ['hip', 'knee'],
+    signal: 'closePct', start: 'bent', swing: 40, lift: 1, drift: 40, stays: {trunkDeg: 40, hipPct: 60}, grip: 'wrist', words: ['打開', '夾'],
     place: '手機放在正前方，約胸口高，離 2 到 3 公尺。手完全打開時也要拍得到。', ready: {short: '手先打開', say: '面對鏡頭坐好，手先打開', ok: m => m.handGap > 2},
     rules: [
       {id: 'shallow', label: '沒夾到底', short: '再夾緊一點', say: '兩手再靠近一點', key: 'closePct', under: 62, margin: 12},
-      {id: 'short', label: '沒打開到底', short: '再打開一點', say: '回去時再打開一點', key: 'leftPct', over: 25, margin: 12},
+      {id: 'short', label: '沒打開到底', short: '再打開一點', say: '回去時再打開一點', key: 'leftPct', over: 25, fixed: true},
       {...tooFast('慢慢打開'), label: '打開太快', short: '慢慢打開'},
     ],
-    numbers: {closePct: '兩手靠近', leftPct: '沒打開到底'}, bar: {key: 'closePct', text: '每一下夾多緊', longer: '夾得越緊', from: 0, to: 100},
-    notes: {closePct: '兩手靠近 0% 是剛開始打開的位置，100% 是兩手碰在一起。', leftPct: '沒打開到底是回去後離一開始的位置還差多少。'},
+    numbers: {closePct: '兩手靠近', leftPct: '離打開還差'}, bar: {key: 'closePct', text: '每一下夾多緊', longer: '夾得越緊', from: 0, to: 100},
+    notes: {closePct: '兩手靠近 0% 是剛開始打開的位置，100% 是兩手碰在一起。'},
     demo: {both: {hip: [17, 0], shoulder: [34, 100], knee: [30, -22], ankle: [30, -104]}, start: {elbow: [92, 96], wrist: [140, 94]}, end: {elbow: [58, 82], wrist: [10, 88]}},
     pads: [[-44, -14, 44, -14]],
   },
@@ -408,7 +410,7 @@ const CYCLES = [
       {id: 'short', label: '捲不夠高', short: '再捲高一點', say: '肩膀再離地高一點', key: 'straightDeg', under: 20, margin: 5},
       {...tooFast('慢慢躺回去'), label: '躺回太快', short: '慢慢躺回'},
     ],
-    numbers: {straightDeg: '最高'}, bar: {key: 'straightDeg', text: '每一下捲多高', longer: '捲得越高', from: 0, to: 50},
+    numbers: {straightDeg: '捲起角度'}, bar: {key: 'straightDeg', text: '每一下捲多高', longer: '捲得越高', from: 0, to: 50},
     notes: {straightDeg: '角度是髖到頭的連線和地面的夾角，躺平是 0°。'},
     demo: {both: {hip: [0, 0], ankle: [92, -8]}, start: {trunk: 178, hand: [26, 34]}, end: {trunk: 154, hand: [34, 28]}},
     pads: [[-140, -16, 140, -16]],
@@ -416,27 +418,27 @@ const CYCLES = [
   {
     id: 'sit-up', name: '仰臥起坐', group: '核心', view: 'side', needs: ['ear', 'shoulder', 'hip', 'knee'], faces: ['hip', 'knee'],
     signal: 'riseDeg', start: 'bent', swing: 30, lift: 1, stays: {hipPct: 60}, words: ['躺回', '起來'],
-    place: FLOOR + '從頭到膝蓋都要拍得到，坐起來時頭也要在畫面裡。', ready: {short: '先躺平', say: '膝蓋彎起來，先躺平', ok: m => Math.abs(m.riseDeg) < 40 && m.leanDeg > 45},
+    place: FLOOR + '從頭到膝蓋都要拍得到，坐起來時頭也要在畫面裡。', after: '最後一下也要躺回去才算。', ready: {short: '先躺平', say: '膝蓋彎起來，先躺平', ok: m => Math.abs(m.riseDeg) < 40 && m.leanDeg > 45},
     rules: [
       {id: 'short', label: '沒坐起來', short: '再坐高一點', say: '再坐起來一點', key: 'straightDeg', under: 60, margin: 12},
       {id: 'shallow', label: '沒躺回去', short: '再躺低一點', say: '再躺回去一點', key: 'bentDeg', over: 40, margin: 12},
       {...tooFast('慢慢躺回去'), label: '躺回太快', short: '慢慢躺回'},
     ],
-    numbers: {straightDeg: '最高', bentDeg: '最低'}, bar: {key: 'straightDeg', text: '每一下坐多高', longer: '坐得越高', from: 0, to: 110},
+    numbers: {straightDeg: '坐起角度', bentDeg: '躺回角度'}, bar: {key: 'straightDeg', text: '每一下坐多高', longer: '坐得越高', from: 0, to: 110},
     notes: {straightDeg: '角度是髖到頭的連線和地面的夾角，躺平是 0°，坐直是 90°。'},
     demo: {both: {hip: [0, 0], ankle: [92, -8]}, start: {trunk: 176, hand: [26, 34]}, end: {trunk: 84, hand: [36, -14]}},
     pads: [[-140, -16, 140, -16]],
   },
   {
     id: 'plank', name: '棒式', group: '核心', view: 'side', needs: ['shoulder', 'hip', 'knee', 'ankle'], faces: ['ankle', 'shoulder'], hold: true,
-    signal: 'hipDeg', stays: {trunkDeg: 35, hipPct: 70, kneeDeg: 148},
-    place: FLOOR + '從頭到腳都要拍得到。', ready: {short: '撐好身體', say: '撐好，身體拉平', ok: m => m.leanDeg > 50 && m.kneeDeg > 152 && Math.abs(m.lineDeg) < 30},
+    signal: 'hipDeg', stays: {trunkDeg: 35, hipPct: 70, kneeDeg: 148, proppedPct: 25}, countdown: false,
+    place: FLOOR + '從頭到腳都要拍得到。', ready: {short: '撐好身體', say: '撐好，身體拉平', ok: m => m.leanDeg > 50 && m.kneeDeg > 152 && Math.abs(m.lineDeg) < 30 && m.proppedPct > 30},
     after: '計時，不計次。每 10 秒看一次姿勢。膝蓋著地就停止計時。',
     rules: [
       {id: 'sag', label: '腰往下掉', short: '肚子收緊', say: '肚子收緊，腰別往下掉', key: 'sagDeg', over: 10, margin: 7},
       {id: 'pike', label: '屁股翹太高', short: '屁股放低', say: '屁股放低，身體拉平', key: 'pikeDeg', over: 28, margin: 10},
     ],
-    numbers: {sagDeg: '腰往下掉', pikeDeg: '屁股翹高'}, bar: {key: 'sec', text: '每一段撐多久', longer: '撐得越久', from: 0, to: 10},
+    numbers: {sagDeg: '腰往下掉', pikeDeg: '屁股翹高'}, notes: {sagDeg: '角度是髖部偏離肩膀到腳踝那條直線多少。'}, bar: {key: 'sec', text: '每一段撐多久', longer: '撐得越久', from: 0, to: 10},
     demo: {both: {ankle: [-267, 22], hip: [-99, 46], trunk: 8, wrist: [52, 0], elbow: -1, toe: -65}, start: {}, end: {}},
   },
 ];

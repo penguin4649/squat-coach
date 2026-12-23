@@ -25,7 +25,7 @@ export function clearerSide(points, needs) {
 }
 
 // One picture. Lengths are in picture heights. From the side only the near half of the body is used, from the front both halves.
-export function look(points, aspect, side, {needs, view}) {
+export function look(points, aspect, side, {needs, view, half}) {
   const joints = jointsOf(points, aspect, side), j = joints;
   const others = jointsOf(points, aspect, side === 'left' ? 'right' : 'left'), o = others;
   const trunk = dist(j.shoulder, j.hip);
@@ -37,13 +37,14 @@ export function look(points, aspect, side, {needs, view}) {
     riseDeg: deg(Math.atan2(j.hip.y - j.ear.y, (j.hip.x - j.ear.x) * Math.sign(j.knee.x - j.hip.x || 1))), // 0 lying on the back, 90 sitting up
     breadth: (dist(j.shoulder, o.shoulder) + dist(j.hip, o.hip)) / 2 / trunk, // small from the side, large from the front
   };
-  if (view === 'side') {
+  if (view === 'side' || half) {
     // How far the hip sits above (+) or below (-) the line from shoulder to ankle, as the bend it makes there.
     const along = (j.hip.x - j.shoulder.x) / ((j.ankle.x - j.shoulder.x) || 1e-6);
     const above = j.shoulder.y + (j.ankle.y - j.shoulder.y) * along > j.hip.y;
     return {
       ...common, seen: visible(j, needs, aspect), elbowDeg: angle(j.shoulder, j.elbow, j.wrist), armDeg: angle(j.hip, j.shoulder, j.elbow),
-      shoulderY: j.shoulder.y,
+      shoulderY: j.shoulder.y, proppedPct: (j.elbow.y - j.shoulder.y) / trunk * 100, // how high the upper arms hold the chest
+      ...half && {far: o},
       lineDeg: (180 - angle(j.shoulder, j.hip, j.ankle)) * (above ? 1 : -1),
       leanDeg: Math.abs(90 - Math.abs(common.trunkDeg)), // 0 upright, 90 level
     };
@@ -75,6 +76,9 @@ export function makeStance(frames) {
 export function inPlace(f, stance, {stays = {}}) {
   if (stays.trunkDeg && Math.abs(turn(f.trunkDeg - stance.trunkDeg)) > stays.trunkDeg) return false;
   if (f.hipDeg > stays.hipDeg || f.kneeDeg < stays.kneeDeg) return false;
+  if (f.joints.elbow.v >= MIN_VISIBILITY && f.proppedPct < stays.proppedPct) return false;
+  // At the top the model guesses the covered hands, but never as low as the shoulders were while hanging.
+  if (stays.hanging && f.joints.wrist.v >= MIN_VISIBILITY && f.joints.wrist.y > stance.shoulderY) return false;
   const far = (a, b) => dist(a, b) / stance.trunk * 100;
   return !(far(f.hip, stance.hip) > stays.hipPct) && !(stays.handPct && f.joints.wrist.v >= MIN_VISIBILITY && far(gripOf(f, 'wrist'), stance.wrist) > stays.handPct) && !(stays.footPct && far(gripOf(f, 'ankle'), stance.ankle) > stays.footPct);
 }
@@ -86,7 +90,7 @@ function poseOf(f, from, spec) {
   const at = p => [Math.round((p.x - from.hip.x) / from.trunk * 100 * flip), Math.round((from.hip.y - p.y) / from.trunk * 100)];
   const names = ['shoulder', 'elbow', 'wrist', 'hip', 'knee', 'ankle', 'toe'];
   const half = (joints, mark) => names.filter(n => clear(joints[n])).map(n => [n + mark, at(joints[n])]);
-  return Object.fromEntries([...half(f.joints, ''), ...f.others ? half(f.others, '2') : []]);
+  return Object.fromEntries([...half(f.joints, ''), ...f.others ?? f.far ? half(f.others ?? f.far, '2') : []]);
 }
 
 const most = (f, value) => held(f, value, HOLD), least = (f, value) => -held(f, x => -value(x), HOLD);
@@ -95,7 +99,8 @@ const most = (f, value) => held(f, value, HOLD), least = (f, value) => -held(f, 
 const signalMost = ({f, spec, stance, top, sign}) => most(sign < 0 ? f.filter(x => x.t >= top.t) : f, signalOf(spec, stance)), signalLeast = ({f, spec, stance, top, sign}) => least(sign > 0 ? f.filter(x => x.t >= top.t) : f, signalOf(spec, stance));
 const MEASURES = {
   bentDeg: signalLeast, straightDeg: signalMost, // how far the signal goes at each end
-  narrowPct: signalLeast, widePct: signalMost, leftPct: signalLeast, dropPct: signalMost, closePct: signalMost, toHandsPct: signalMost,
+  narrowPct: signalLeast, widePct: signalMost, leftPct: x => Math.max(0, signalLeast(x)), // further back than the start is simply back
+  dropPct: signalMost, closePct: signalMost, toHandsPct: signalMost,
   leanDeg: ({f}) => most(f, x => x.leanDeg),
   driftDeg: ({moving}) => most(moving, x => x.armDeg) - least(moving, x => x.armDeg), // how much the upper arm swings along
   swayDeg: ({moving, low}) => { const from = low.trunkDeg; return most(moving, x => turn(x.trunkDeg - from)) - least(moving, x => turn(x.trunkDeg - from)); },
@@ -170,7 +175,7 @@ export function createCounter(spec, stance, settings = makeSettings(spec)) {
   // Hands or feet start and end a rep where they were at the start of the set. Letting go to drink, or standing up, is not a rep.
   const close = (a, b) => dist(a, b) <= 0.8 * stance.trunk, holding = x => !spec.grip || x.joints[spec.grip].v < MIN_VISIBILITY || close(gripOf(x, spec.grip), stance[spec.grip]);
   const tops = [], usual = x => { // and hands go, at the far end, where the reps before it went
-    if (spec.grip !== 'wrist' || tops.length < 3) return true;
+    if (spec.grip !== 'wrist' || spec.signal === 'toHandsPct' || tops.length < 3) return true; // where the hands do not move, their place says nothing
     return close(gripOf(x, spec.grip), {x: median(tops.map(p => p.x)), y: median(tops.map(p => p.y))});
   };
   let frames = [], recent = [], low = null, top = null, dip = null, progress = null, last = null, count = 0;
@@ -235,7 +240,7 @@ export function createHold(spec, stance, settings = makeSettings(spec)) {
       last = f;
       return sec >= PART_SEC ? judgePart() : null;
     },
-    finish: () => sec >= 1 ? judgePart() : null,
+    finish: () => sec >= WOBBLE_SEC ? judgePart() : null,
     seconds: () => before + Math.floor(sec),
   };
 }

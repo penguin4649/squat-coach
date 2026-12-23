@@ -117,7 +117,7 @@ test('Claude only gets earlier sets of the same exercise', () => {
 });
 test('a plank is reported in seconds', () => {
   const ex = exerciseById('plank'), s = anySet(ex, 1e12, [anyRep(ex, 1), anyRep(ex, 2, {flags: ['sag']}), anyRep(ex, 3, {sec: 7})]), sum = summarize(s);
-  assert.deepEqual([sum.count, sum.good, sum.per, goodText(sum)], [27, 17, '秒', '17 秒沒有明顯問題']); assert.deepEqual(sum.problems, [{id: 'sag', label: '腰往下掉', n: 10}]);
+  assert.deepEqual([sum.count, sum.good, sum.per, goodText(sum)], [27, 17, '秒', '17 秒沒有明顯問題']); assert.deepEqual(sum.problems, [{id: 'sag', label: '腰往下掉', n: 1}]);
   assert.equal(whichText(s.reps[2], ex), '第 21 到 27 秒');
   assert.doesNotMatch(report(s) + claudePrompt([s]), /downSec|undefined|NaN/);
 });

@@ -45,9 +45,9 @@ export const isGood = r => r.clear && !r.flags.length;
 
 export function summarize(set) {
   const {reps} = set, ex = exerciseOf(set), tally = new Map(), clear = reps.filter(r => r.clear);
-  for (const r of reps) for (const id of r.flags) tally.set(id, (tally.get(id) ?? 0) + size([r]));
+  for (const r of reps) for (const id of r.flags) tally.set(id, (tally.get(id) ?? 0) + 1);
   return {
-    count: size(reps), good: size(reps.filter(isGood)), per: ex.per,
+    count: size(reps), good: size(reps.filter(isGood)), per: ex.per, each: ex.hold ? '段' : ex.per, // a hold only knows in which parts something went wrong, not for how long
     problems: [...tally].sort((a, b) => b[1] - a[1]).map(([id, n]) => ({id, label: ex.rule(id).label, n})),
     average: clear.length ? wordsFor(ex).average(clear) : '',
   };
@@ -106,7 +106,7 @@ const squatWords = ex => ({
 const unit = key => key.endsWith('Pct') ? '%' : '°';
 function cycleWords(ex) {
   const [down, up] = ex.words, bends = ['kneeDeg', 'hipDeg', 'elbowDeg'].includes(ex.signal) && !ex.hold, names = Object.entries(ex.numbers), judged = ex.rules.filter(x => x.key !== 'downSec' && !(x.key in ex.numbers)), {key, from, to} = ex.bar, share = v => cut((v - from) / (to - from) * 100), limiting = ex.rules.find(x => x.key === key);
-  const show = (r, k) => `${one(k === 'leftPct' ? Math.max(0, r[k]) : r[k])}${unit(k)}`; // further back than the start is simply back
+  const show = (r, k) => `${one(r[k])}${unit(k)}`;
   return {
     numbers: r => [...judged.filter(x => r.flags.includes(x.id)).map(x => row(x.label, show(r, x.key), true)),
       ...names.map(([k, name]) => row(name, show(r, k), r.flags.some(id => ex.rule(id).key === k))).filter(x => x.bad || !x.value.match(/^0\D/)),
@@ -122,8 +122,8 @@ function cycleWords(ex) {
     trace: {dropPct: '大腿長度比例', kneeDeg: '膝角', hipDeg: '髖角', elbowDeg: '肘角', footDeg: '腳踝角度', armDeg: '手臂角度', riseDeg: '抬起角度', spreadPct: '兩膝距離', closePct: '兩手距離', toHandsPct: '肩膀高度'}[ex.signal],
     baseline: () => `${ex.rules.filter(r => !r.fixed).map(r => ex.numbers[r.key] ?? r.label).filter((x, i, a) => a.indexOf(x) === i).join('、')}跟那組差太多才提醒。`,
     claude: {
-      exercise: ex.id, advice: '',
-      columns: [...[...names, ...judged.map(x => [x.key, x.label])].map(([k, name]) => `- ${k}：${name}，單位 ${unit(k)}。${ex.notes?.[k] ?? ''}`), ...bends ? ['- 關節角度 180° 是完全伸直，越小越彎。'] : [], ex.hold ? '- sec：這一段撐了幾秒。' : `- downSec、upSec：${down}和${up}的秒數。`, '- limits：每種問題的提醒界線，用問題的代號對照。'].join('\n'),
+      exercise: ex.id, advice: names.some(([k]) => unit(k) === '%') ? '\n- 單位是 % 的數字，差 5 以內當作沒有變化。' : '',
+      columns: [...[...names, ...judged.map(x => [x.key, x.label])].map(([k, name]) => `- ${k}：${name}，單位 ${unit(k)}。${ex.notes?.[k] ?? ''}`), ...bends ? ['- 關節角度 180° 是完全伸直，越小越彎。'] : [], ex.hold ? '- 一組依時間切成連續的段，每段最多 10 秒。sec 是那一段撐了幾秒。' : `- downSec、upSec：${down}和${up}的秒數。`, '- limits：每種問題的提醒界線，用問題的代號對照。'].join('\n'),
       settings: s => ({limits: Object.fromEntries(Object.entries(s.limits).map(([id, v]) => [id, round(v, 1)]))}),
       rep: r => Object.fromEntries([...names.map(([k]) => k), ...judged.map(x => x.key)].map(k => [k, round(r[k])])),
     },
@@ -153,7 +153,7 @@ const forClaude = (s, {claude}) => ({
 // Numbers only. Newest set first, and only sets of the same exercise as the first one.
 export function claudePrompt(sets) {
   const ex = exerciseOf(sets[0]), w = wordsFor(ex), same = sets.filter(s => s.reps.length && exerciseOf(s) === ex).slice(0, SETS_FOR_CLAUDE);
-  return `我在練${ex.name}，用手機從${ex.view === 'front' ? '正面' : ex.anyAngle ? '側面或斜的角度' : '側面'}拍，程式量出下面的數字。請用繁體中文幫我總結，不超過 200 字：
+  return `我在練${ex.name}，用手機從${ex.from ?? (ex.view === 'front' ? '正面' : '側面')}拍，程式量出下面的數字。請用繁體中文幫我總結，不超過 200 字：
 1. 最新一組做得怎樣，最需要改的一件事是什麼。
 2. 跟前幾組比有沒有變化。只有一組就不用比。
 3. 同一組裡，後面${ex.hold ? '幾段' : '幾下'}有沒有走樣。

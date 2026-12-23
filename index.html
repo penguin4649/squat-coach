@@ -25,6 +25,7 @@ body:is([data-state=setup],[data-state=countdown],[data-state=active]) #stage{po
 #hud{position:absolute;inset:0;pointer-events:none;background:linear-gradient(#0a1024b3,#0a102400 38%)}
 #stop{position:absolute;top:max(16px,env(safe-area-inset-top));right:16px;pointer-events:auto;background:#2c3866e6;color:#fff;min-height:52px;padding-inline:22px;font-size:18px}
 #big{position:absolute;top:max(8px,env(safe-area-inset-top));left:20px;font:800 clamp(150px,46vmin,340px)/.95 var(--num);font-variant-numeric:tabular-nums;letter-spacing:-.04em;text-shadow:0 2px 24px #0a1024cc}
+#big.long{font-size:clamp(100px,29vmin,240px)}
 body[data-state=countdown] #big{inset:0 0 var(--band);display:grid;place-items:center;color:var(--go);font-size:clamp(240px,76vmin,560px)}
 #setup{list-style:none;position:absolute;top:max(16px,env(safe-area-inset-top));left:16px;margin:0 116px 0 0;padding:10px 18px 10px 14px;border-radius:18px;background:#0a1024cc;font-size:clamp(18px,4.6vmin,30px);line-height:1.45}
 #setup:empty{display:none}
@@ -123,9 +124,9 @@ h3{font-size:16px;margin:18px 0 4px}#forget{margin-top:12px}
     <p id="slow" hidden></p>
     <div id="reps">
       <p class="note" id="key"></p>
-      <div id="chart" role="slider" tabindex="0" aria-label="看哪一下"></div>
+      <div id="chart" role="slider" tabindex="0" aria-label="看哪一筆"></div>
       <p class="note" id="longer"></p>
-      <div id="rep"><button id="before" aria-label="上一下">‹</button><p id="verdict"></p><button id="after" aria-label="下一下">›</button></div>
+      <div id="rep"><button id="before" aria-label="上一筆">‹</button><p id="verdict"></p><button id="after" aria-label="下一筆">›</button></div>
       <div id="body"><svg id="figure" class="figure" viewBox="-120 -345 290 357" aria-hidden="true"></svg><dl id="numbers"></dl></div>
       <p class="note" id="legend"></p>
     </div>
@@ -221,8 +222,8 @@ function showResult(s) {
   if (!s) return;
   const sum = records.summarize(s), ex = records.exerciseOf(s), words = records.wordsFor(ex);
   $('name').textContent = ex.name;
-  $('headline').replaceChildren(...sum.count ? [el('b', '', `${sum.count} ${sum.per}`), el('span', 'pause', '，'), records.goodText(sum)] : [`這組沒有數到${ex.kind === 'squat' ? '深蹲' : '動作'}`]);
-  $('common').replaceChildren(...sum.problems.map(p => el('span', p.id, `${p.label} ${p.n} ${sum.per}`)));
+  $('headline').replaceChildren(...sum.count ? [el('b', '', `${sum.count} ${sum.per}`), el('span', 'pause', '，'), records.goodText(sum)] : [`${ex.hold ? '這組沒有計到時間' : `這組沒有數到${ex.kind === 'squat' ? '深蹲' : '動作'}`}`]);
+  $('common').replaceChildren(...sum.problems.map(p => el('span', p.id, `${p.label} ${p.n} ${sum.each}`)));
   $('average').textContent = sum.average;
   $('slow').hidden = !sum.count || s.pictures / s.sec >= SLOW;
   $('slow').textContent = `這組每秒只看了 ${Math.floor(s.pictures / s.sec)} 張，太慢，結果不可靠。${store.model === 'heavy' ? '請到設定把模型改回標準。' : '關掉其他 App，讓手機涼一下再試。'}`;
@@ -256,7 +257,7 @@ function showSaved() {
   $('whose').textContent = `我的基準：${ex.name}`;
   $('baseline').textContent = baseline && !fits ? `用 ${records.dateText(baseline.id)} 那組，但那組用的是${records.modelText[baseline.model]}模型，現在不會用到。換回去，或用現在的模型重設一次。` : baseline
     ? `用 ${records.dateText(baseline.id)} 那組。${records.wordsFor(ex).baseline(baseline)}換位置架手機、換鞋子，最好重設一次。`
-    : `還沒有。做一組你覺得標準的動作，至少 ${ex.hold ? '50 秒' : `${BASELINE_MIN_REPS} 下`}，再按「設為我的基準」。每個動作分開設。${ex.kind === 'squat' ? '沒有基準時，腳跟離地只抓得到很明顯的。' : ''}`;
+    : `還沒有。做一組你覺得標準的動作，至少 ${ex.hold ? '45 秒' : `${BASELINE_MIN_REPS} 下`}，再按「設為我的基準」。每個動作分開設。${ex.kind === 'squat' ? '沒有基準時，腳跟離地只抓得到很明顯的。' : ''}`;
   $('forget').hidden = !baseline;
 }
 
@@ -313,8 +314,8 @@ function draw(m, {ex, balanceRef}) {
   const dot = (color, p, r) => { ctx.fillStyle = color; ctx.beginPath(); ctx.arc(...at(p), r, 0, 7); ctx.fill(); };
   if (ex.kind === 'cycle') {
     // Only what the model really sees: a machine often hides the rest.
-    const halves = m.others ? [j, m.others] : [j], limbs = halves.flatMap(half => LIMBS.map(limb => limb.filter(n => n !== 'ear' || !m.others).map(n => half[n])));
-    if (m.others) limbs.push(...['shoulder', 'hip'].map(n => halves.map(half => half[n])));
+    const other = m.others ?? m.far, halves = other ? [j, other] : [j], limbs = halves.flatMap(half => LIMBS.map(limb => limb.filter(n => n !== 'ear' || !other).map(n => half[n])));
+    if (other) limbs.push(...['shoulder', 'hip'].map(n => halves.map(half => half[n])));
     for (const limb of limbs) {
       ctx.beginPath(); let on = false;
       for (const p of limb) { if (p.v < 0.5) { on = false; continue; } if (on) ctx.lineTo(...at(p)); else ctx.moveTo(...at(p)); on = true; }
@@ -339,6 +340,8 @@ const nextFrame = cb => cam.requestVideoFrameCallback ? cam.requestVideoFrameCal
 const moved = (s, m) => Math.abs(s.ex.number(m) - s.number) > s.ex.drift;
 function begin(s, t) {
   s.stance = s.ex.stance(s.still); s.counter = s.ex.counter(s.stance, s.settings);
+  if (s.ex.hold) s.still.forEach(s.counter.push); // the time spent showing the position counts
+  Object.assign(s, {pictures: 0, clearPictures: 0, trace: [], upToSeen: {sec: 0, pictures: 0, clearPictures: 0, trace: 0}, outSince: null});
   if (s.ex.balance) s.balanceRef = s.settings.balanceRef ?? s.stance.balancePct;
   s.began = s.seenAt = t; setState(s.phase = 'active'); speak('開始');
 }
@@ -360,7 +363,7 @@ const PHASES = {
     s.side = s.ex.side(f.points);
     const m = s.ex.look(f.points, f.aspect, s.side);
     if (s.goodSince === null || moved(s, m)) { s.goodSince = f.t; s.number = s.ex.number(m); s.still = []; }
-    s.still.push(m);
+    s.still.push({t: f.t, ...m});
     if (f.t - s.goodSince < 1.5) return;
     if (!s.ex.countdown) return begin(s, f.t);
     s.still = []; s.countFrom = f.t; s.spoken = 4; s.wobble = null;
@@ -380,9 +383,13 @@ const PHASES = {
     s.pictures++;
     while (s.trace.length <= (f.t - s.began) * 5) s.trace.push(seen ? Math.round(s.ex.number(f.m)) : 'x');
     if (seen) { s.seenAt = f.t; s.clearPictures++; s.upToSeen = {sec: f.t - s.began, pictures: s.pictures, clearPictures: s.clearPictures, trace: s.trace.length}; }
+    // Was still getting into place: wait for the start position again.
+    s.outSince = inView && !seen ? s.outSince ?? f.t : null;
+    if (s.outSince !== null && f.t - s.outSince > 1.5 && !s.reps.length && !(s.counter.seconds?.() >= 3)) { s.goodSince = null; s.badId = null; setState(s.phase = 'setup'); return; }
     if (f.t - s.seenAt > LEFT_SEC) return finish(inView ? '離開位置' : '離開畫面');
     const rep = s.counter.push(seen ? {t: f.t, ...f.m} : {t: f.t, seen: false});
     if (s.ex.hold) $('big').textContent = s.counter.seconds();
+    $('big').classList.toggle('long', $('big').textContent.length > 2 || rep?.n > 99); // three digits would run under the stop button
     if (!rep) return;
     s.reps.push(rep); saveStore(records.withSet(store, toRecord(s, '頁面關閉')));
     const cue = pickCue(rep, s.lastCue, s.ex.rule); s.lastCue = cue?.id ?? null;
@@ -451,8 +458,7 @@ async function keepScreenOn(s) {
 async function start(ex) {
   fail(''); setState('loading'); scrollTo(0, 0); $('progress').textContent = '開啟鏡頭';
   speak('準備'); // iPhone only allows later speech once a tap has started some
-  const s = set = {phase: 'setup', id: Date.now(), ex, model: store.model, settings: ex.settings(Number(store.depth), records.activeBaseline(store, ex.id)), goodSince: null, hintAt: -10, pictures: 0, clearPictures: 0,
-    reps: [], trace: [], upToSeen: {sec: 0, pictures: 0, clearPictures: 0, trace: 0}, lastCue: null, balanceRef: null};
+  const s = set = {phase: 'setup', id: Date.now(), ex, model: store.model, settings: ex.settings(Number(store.depth), records.activeBaseline(store, ex.id)), goodSince: null, hintAt: -10, reps: [], lastCue: null, balanceRef: null};
   watchTilt();
   try { await openCamera(store.facing); } catch (e) { set = null; closeCamera(); setState('idle'); return fail(cameraHelp(e)); }
   let landmarker;

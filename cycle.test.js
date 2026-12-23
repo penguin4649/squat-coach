@@ -85,7 +85,7 @@ for (const ex of CYCLES) {
 }
 
 test('a joint that jumps somewhere impossible for a moment does not split a rep', () => {
-  for (const ex of CYCLES.filter(e => e.view === 'side')) {
+  for (const ex of CYCLES.filter(e => e.view === 'side' || e.half)) {
     const {see, counter} = begin(ex), poses = [...times(4, () => rep(ex)), ...still(ex)];
     const guess = {kneeDeg: 5, hipDeg: 5, elbowDeg: 5, footDeg: 5, riseDeg: 90, shoulderY: 2}; // three pictures in a row, halfway out and halfway back
     const reps = poses.map((p, i) => counter.push({t: i / FPS, ...see(p), ...[40, 41, 42, 85, 86, 87].includes(i % 111) ? guess : {}})).filter(Boolean);
@@ -114,7 +114,7 @@ test('a joint hidden for longer than two seconds makes the rep unclear, it does 
   }
 });
 test('letting go of the handles to rest is not a rep', () => {
-  for (const id of ['lat-pulldown', 'seated-row', 'chest-press', 'shoulder-press']) {
+  for (const id of ['lat-pulldown', 'seated-row', 'chest-press', 'shoulder-press', 'chest-fly']) {
     const ex = exerciseById(id), start = example(ex, 0), hand = (dx, dy, ex1, ey1) => Object.fromEntries(Object.entries(start).map(([n, p]) => {
       const side = n.endsWith('2') ? -1 : 1, s = start[n.endsWith('2') ? 'shoulder2' : 'shoulder'];
       return [n, /^wrist/.test(n) ? [s[0] + dx * side, s[1] + dy] : /^elbow/.test(n) ? [s[0] + ex1 * side, s[1] + ey1] : p];
@@ -147,7 +147,7 @@ test('a plank is counted in seconds, and each ten of them are judged', () => {
   assert.deepEqual(flags(go([...hold(10), ...hold(10, low), ...hold(10, high), ...hold(5)])), [[], ['sag'], ['pike'], []]);
   assert.deepEqual(flags(go([...hold(4), ...hold(1, low), ...hold(4)])), [[]]); // a second is not a fault
   assert.equal(go([...hold(10), ...Array(4 * FPS).fill(null), ...hold(5)]).reduce((sum, r) => sum + r.sec, 0), 15); // nobody there: the clock stands still
-  assert.deepEqual(go(hold(0.5)), []);
+  assert.deepEqual(go(hold(1.3)), []); // too short to judge
   const baseline = PLANK.baseline(go(hold(50))), {limits} = PLANK.settings(10, baseline);
   assert.ok(limits.sag <= 17 && limits.pike >= 14); assert.equal(PLANK.baseline(go(hold(40))), null);
 });
@@ -156,13 +156,33 @@ test('a plank ends when the knees go down or the person gets up', () => {
   assert.ok(PLANK.inPlace(see(p), stance)); assert.equal(PLANK.inPlace(see(kneeling), stance), false); assert.equal(PLANK.inPlace(see(turnUpper(p, 50)), stance), false);
   assert.deepEqual(PLANK.check(points(PLANK, p), ASPECT, calm).filter(c => !c.ok).map(c => c.id), []);
 });
+// Someone who has not taken the start position yet must not be told to start.
+test('the wrong posture does not pass the setup check', () => {
+  const of = (id, k = 0) => example(exerciseById(id), k), standing = of('biceps-curl'), sitting = of('leg-extension'), lying = of('crunch'), front = of('lateral-raise');
+  const belly = {...of('plank'), shoulder: [0, 14], elbow: [40, 4], wrist: [80, 0], hip: [-99, 12], knee: [-185, 8], ankle: [-267, 10]};
+  const refused = {
+    'split-squat': [sitting, lying], 'hip-thrust': [standing], 'hip-abduction': [front], 'hip-adduction': [front, of('squat-front')], 'calf-raise': [sitting, lying, of('plank'), of('squat', 1)],
+    'pull-up': [front, of('pull-up', 1)], 'bent-row': [standing, sitting, lying], dip: [lying], 'chest-fly': [front, of('chest-fly', 1)], 'lateral-raise': [of('lateral-raise', 1)], 'biceps-curl': [of('biceps-curl', 1)],
+    'triceps-pushdown': [standing, lying], crunch: [standing, sitting], 'sit-up': [standing, sitting], plank: [standing, sitting, lying, belly],
+  };
+  for (const [id, poses] of Object.entries(refused)) poses.forEach((p, i) => assert.ok(exerciseById(id).check(points(exerciseById(id), p), ASPECT, calm).some(c => !c.ok && c.id === 'ready'), `${id} ${i}`));
+  const {see, stance} = begin(PLANK); assert.equal(PLANK.inPlace(see(belly), stance), false);
+});
+test('a start position a little short of the end does not spoil a baseline', () => {
+  for (const [id, wait] of [['pull-up', 0.05], ['dip', 0.1], ['chest-fly', 0.2]]) {
+    const ex = exerciseById(id), go = (start, near, settings) => { const {see, stance} = begin(ex), at = ex.stance(times(30, () => [example(ex, start)]).map(see)), counter = ex.counter(at, settings); return [...times(6, () => rep(ex, {near})), ...Array(60).fill(example(ex, near))].map((p, i) => counter.push({t: i / FPS, ...see(p)})).filter(Boolean); };
+    const first = go(wait, 0, ex.settings(10, null)); assert.ok(first.every(r => r.leftPct >= 0), id);
+    assert.deepEqual(flags(go(0, 0.06, ex.settings(10, ex.baseline(first)))), clean(6), id);
+  }
+});
 test('hands that hold on may be covered during the set, not at the start', () => {
   for (const id of ['pull-up', 'dip']) {
     const ex = exerciseById(id), {see, stance, counter} = begin(ex), covered = pose => ex.look(points(ex, pose, {hidden: ['wrist', 'elbow']}), ASPECT, 'left');
     const reps = [...times(4, () => rep(ex)), ...still(ex)].map((p, i) => { const m = covered(p); return counter.push({t: i / FPS, ...m, seen: m.seen && ex.inPlace(m, stance)}); }).filter(Boolean);
     assert.deepEqual(flags(reps), clean(4), ex.name); assert.ok(see(example(ex, 0)).seen);
     assert.ok(ex.check(points(ex, example(ex, 0), {hidden: ['wrist']}), ASPECT, calm).some(c => !c.ok && c.id === 'ready'));
-    const letGo = {...example(ex, 0), wrist: example(ex, 0).shoulder}; assert.equal(ex.inPlace(see(letGo), stance), false, ex.name);
+    const letGo = {...example(ex, 0), wrist: example(ex, 0).hip, wrist2: example(ex, 0).hip2}; if (id === 'pull-up') assert.equal(ex.inPlace(see(letGo), stance), false);
+    const atHead = {...example(ex, 1), wrist: lift(example(ex, 1), 'shoulder', 20).shoulder}; if (id === 'pull-up') assert.ok(ex.inPlace(see(atHead), stance)); // a wrong guess at the top
   }
 });
 test('hips that sag only for a part of the push-up are caught', () => {

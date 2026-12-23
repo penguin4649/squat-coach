@@ -31,6 +31,8 @@ const set = (list, daysAgo = 0) => ({id: START - daysAgo * DAY, sec: 40, reason:
 async function open(sets, options = {}) {
   const context = await browser.newContext({...phone, permissions: ['camera', 'clipboard-read', 'clipboard-write'], ...options}), page = await context.newPage();
   page.on('pageerror', e => errors.push(String(e)));
+  // The pages run side by side and would share one real clipboard.
+  await page.addInitScript(() => { let text = ''; Object.defineProperty(navigator, 'clipboard', {value: {writeText: async t => { text = t; }, readText: async () => text}}); });
   if (sets) await page.addInitScript(([key, text]) => { if (!localStorage.getItem(key)) localStorage.setItem(key, text); }, [STORE, typeof sets === 'string' ? sets : JSON.stringify({...emptyStore(), sets})]);
   await page.goto(`http://127.0.0.1:${server.address().port}/`);
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'the page scrolls sideways');
@@ -45,7 +47,7 @@ const FAKE_MODEL = `export async function loadLandmarker() {
   return {close() {}, detectForVideo(cam) {
     const {fps, aspect, points, frames} = window.recording, EVERY = 2;
     if (document.body.dataset.state === 'active') { shown = Math.min(shown + EVERY, frames.length - 1); window.clock += EVERY * 1000 / fps / window.speed; }
-    else { shown = 0; window.clock += 100; }
+    else { if (!window.keep) shown = 0; else if (shown) shown = Math.min(shown + 3, frames.length - 1); window.clock += 100; }
     if (window.nobody) return {landmarks: []};
     const person = Array.from({length: 33}, () => ({x: 0, y: 0, visibility: 0})), at = frames[shown];
     points.forEach((p, i) => person[p] = {x: at[i * 3] / 1e4 * aspect * cam.videoHeight / cam.videoWidth, y: at[i * 3 + 1] / 1e4, visibility: at[i * 3 + 2] / 1e4});
@@ -161,11 +163,27 @@ const checks = {
   async 'a plank counts seconds and ends when the knees go down'() {
     const kneel = p => ({...p, knee: [-150, 2], ankle: [-230, 10]});
     const page = await openLive(1, record('plank', ex => [...person.times(22 * person.FPS, () => person.still(ex)[0]), ...person.times(200, () => kneel(person.still(ex)[0]))]));
-    await page.selectOption('#exercise', 'plank'); await page.tap('#start'); await counted(page, 7); await counted(page, 20); await shot(page, 'live-plank'); await state(page, 'idle');
-    const headline = await page.textContent('#headline'); assert.match(headline, /^2[12] 秒，2[12] 秒沒有明顯問題$/);
-    const spoken = await page.evaluate(() => window.spoken); assert.ok(spoken.includes('10 秒') && spoken.includes('20 秒'), spoken.join()); assert.match(spoken.at(-1), /^結束，2[12] 秒/);
+    await page.selectOption('#exercise', 'plank'); await page.tap('#start'); await counted(page, 7); await counted(page, 19); await shot(page, 'live-plank'); await state(page, 'idle');
+    const headline = await page.textContent('#headline'); assert.match(headline, /^2[2-4] 秒，2[2-4] 秒沒有明顯問題$/);
+    const spoken = await page.evaluate(() => window.spoken); assert.ok(spoken.includes('10 秒') && spoken.includes('20 秒'), spoken.join()); assert.match(spoken.at(-1), /^結束，2[2-4] 秒/);
     assert.equal(await page.isVisible('#target'), false); assert.doesNotMatch(await page.textContent('#key'), /界線/);
     await page.tap('#after'); assert.match(await page.textContent('#rep'), /第 11 到 20 秒/); assert.equal(await page.isVisible('#learn'), false); await shot(page, 'done-plank');
+  },
+  async 'a set that began before the person was in place waits for them'() {
+    // Hands hang where the bars of a dip station are, so standing beside it looks like being ready.
+    const standing = {...person.still(exerciseById('biceps-curl'))[0]}, ex = exerciseById('dip'), up = person.still(ex)[0], raised = Object.fromEntries(Object.entries(up).map(([n, [x, y]]) => [n, [x + 90, y + 230]]));
+    const moved = p => Object.fromEntries(Object.entries(p).map(([n, [x, y]]) => [n, [x + 90, y + 230]]));
+    const page = await openLive(1, record('dip', () => [...Array(30).fill(standing), ...Array(120).fill(raised), ...person.times(3, () => person.rep(ex)).map(moved), ...Array(30).fill(raised)]));
+    await page.evaluate(() => window.keep = true); await page.selectOption('#exercise', 'dip'); await page.tap('#start'); await counted(page, 3); await page.tap('#stop'); await state(page, 'idle');
+    assert.equal(await page.textContent('#headline'), '3 下，3 下沒有明顯問題'); assert.equal((await page.evaluate(() => window.spoken)).filter(t => t === '開始').length, 2);
+  },
+  async 'a long plank keeps its number clear of the stop button'() {
+    await Promise.all([320, 390].map(async width => {
+      const page = await openLive(1, {...record('plank', ex => Array(525).fill(person.still(ex)[0])), fps: 5}); await page.setViewportSize({width, height: 664});
+      await page.selectOption('#exercise', 'plank'); await page.tap('#start'); await counted(page, 102);
+      const boxes = await page.evaluate(() => { const range = document.createRange(); range.selectNodeContents(document.querySelector('#big')); return [range.getBoundingClientRect().right, document.querySelector('#stop').getBoundingClientRect().left]; });
+      assert.ok(boxes[0] < boxes[1], `${boxes} at ${width}`); await shot(page, `live-plank-long-${width}`); await page.tap('#stop'); await state(page, 'idle');
+    }));
   },
   async 'the picker is locked while loading, and the first hint stays clear of the stop button'() {
     await Promise.all([320, 390].flatMap(width => ['chest-press', 'leg-press'].map(async id => {
@@ -189,4 +207,6 @@ const checks = {
     await page.goto(`http://127.0.0.1:${server.address().port}/`); assert.equal(await page.isEnabled('#start'), true); await page.selectOption('#depth', '0');
   },
 };
-try { await Promise.all(Object.entries(checks).map(async ([name, run]) => { try { await run(); } catch (e) { e.message = `${name}: ${e.message}`; throw e; } console.log('ok', name); })); assert.deepEqual(errors, []); } finally { await browser.close(); server.close(); }
+const waiting = Object.entries(checks); // a few at a time: more pages than that starve each other
+const worker = async () => { for (let next; next = waiting.shift();) { const [name, run] = next; try { await run(); } catch (e) { e.message = `${name}: ${e.message}`; throw e; } console.log('ok', name); } };
+try { await Promise.all([worker(), worker(), worker()]); assert.deepEqual(errors, []); } finally { await browser.close(); server.close(); }
