@@ -1,14 +1,40 @@
-:root{color-scheme:light dark;--bg:light-dark(#fff,#0d0d0d);--ink:light-dark(#111,#f4f4f4);--soft:light-dark(#595959,#b0b0b0);--line:light-dark(#d4d4d4,#3a3a3a);--go:#d7ff3e;--bad:light-dark(#b3261e,#ff8a80)}
+/* Colours come from weight plates: blue, yellow, red. Yellow is the line of force and the main button. Red only ever means a problem. */
+:root{color-scheme:light dark;--plate:#1746d1;--go:#ffd21f;--night:#0a1024;--stop:#d3261c;
+  --bg:light-dark(#edf0f7,#080d1c);--card:light-dark(#fff,#131b33);--fill:light-dark(#edf0f7,#212b4a);--ink:light-dark(#0c1533,#f1f4ff);--soft:light-dark(#535e7a,#a9b4d0);--line:light-dark(#dce1ed,#2a3353);
+  --blue:light-dark(#1746d1,#86a6ff);--bad:light-dark(#c8241b,#ff8078);--num:ui-rounded,"SF Pro Rounded",-apple-system,"PingFang TC","Noto Sans TC",sans-serif}
 *{box-sizing:border-box;min-width:0}
 [hidden]{display:none!important}
+html{-webkit-text-size-adjust:100%}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 -apple-system,"PingFang TC","Noto Sans TC",sans-serif}
-h1{font-size:36px;line-height:1.1;margin:0 0 10px}h2{font-size:21px;margin:0 0 12px}
-button,select{font:inherit;min-height:44px;border-radius:8px;padding:8px 16px}
-button{border:1px solid currentColor;background:none;color:inherit;cursor:pointer}
-button.main{background:var(--go);border-color:var(--go);color:#111;font-weight:700;font-size:19px;min-height:54px;padding-inline:30px}
-button:disabled{opacity:.55}:focus-visible{outline:3px solid #4c8dff;outline-offset:2px}
-main{max-width:760px;margin:auto;padding:26px max(16px,4vw) 48px;display:grid;gap:32px}
-select{border:1px solid var(--line);background:var(--bg);color:var(--ink);width:100%}
+h1{font-size:44px;line-height:1.1;font-weight:800;margin:0 0 12px}h2{font-size:20px;line-height:1.3;margin:0 0 14px}
+button,select{font:inherit;min-height:48px;border-radius:14px;padding:8px 16px}
+button{border:0;background:var(--fill);color:inherit;font-weight:600;cursor:pointer;-webkit-tap-highlight-color:transparent}
+button:active{filter:brightness(.92)}
+button.main{background:var(--go);color:#0c1533;font-weight:800;font-size:21px;min-height:62px;padding-inline:30px;border-radius:18px}
+button.plain{background:none}button.danger{color:var(--bad)}
+button:disabled{opacity:.6}:focus-visible{outline:3px solid var(--go);outline-offset:2px;box-shadow:0 0 0 2px #0c1533}
+main{max-width:720px;margin:auto;padding:16px max(12px,3vw) 48px;display:grid;gap:14px}
+main>section{background:var(--card);border-radius:22px;padding:20px 18px}
+main>.note{padding:8px 18px}
 .row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
-.note{color:var(--soft);font-size:15px;margin:0}.note a{color:inherit}
-ol.how{margin:0;padding-left:1.4em}ol.how li{margin-bottom:6px}
+.note{color:var(--soft);font-size:15px;margin:0}.note a{color:inherit;display:inline-block;padding:11px 0}
+ol.how{margin:0;padding:0;list-style:none;counter-reset:step;display:grid;gap:14px}
+ol.how li{counter-increment:step;display:grid;grid-template-columns:30px 1fr;gap:12px}
+ol.how li::before{content:counter(step);width:30px;height:30px;border-radius:50%;background:var(--fill);color:var(--blue);font:700 16px/30px var(--num);text-align:center}
+
+/* Top of both pages: what it does, a figure, one button */
+.hero{background:var(--plate);color:#fff}
+.hero>.top{max-width:720px;margin:auto;padding:28px max(20px,4vw) 24px;display:grid;grid-template-columns:1fr minmax(150px,44%);column-gap:8px;align-items:end}
+.hero .top>*{grid-column:1/-1}.hero .top>.words{grid-column:1;align-self:center}.hero .top>.figure{grid-column:2;grid-row:1}
+.hero p{margin:0}.hero .words p{line-height:1.6;text-wrap:balance}
+.hero .main{width:100%;margin-top:18px}
+.hero .error{background:#fff;color:#a51b13;font-weight:600;border-radius:14px;padding:12px 14px;margin-top:18px}
+.hero .progress:not(:empty){margin-top:14px;text-align:center}
+
+.figure{display:block;width:100%;overflow:visible}
+.figure path{fill:none;stroke-linecap:round;stroke-linejoin:round}
+.figure .body{stroke:var(--limb,#fff);stroke-width:25}.figure .head{fill:var(--limb,#fff)}
+.figure .force{stroke:var(--go);stroke-width:11}.figure .force-top,.figure .joint{fill:var(--go)}
+.figure .level{stroke:var(--limb,#fff);stroke-width:2.5;stroke-dasharray:1 9;opacity:.6}
+
+@media (min-width:600px) and (max-height:480px){.hero>.top{grid-template-columns:1fr 210px;padding-block:18px}.hero .main{max-width:420px}}

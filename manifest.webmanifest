@@ -1,2 +1,2 @@
-{"name": "深蹲教練", "short_name": "深蹲教練", "lang": "zh-Hant", "start_url": "./", "display": "standalone", "background_color": "#0d0d0d", "theme_color": "#111111",
+{"name": "深蹲教練", "short_name": "深蹲教練", "lang": "zh-Hant", "start_url": "./", "display": "standalone", "background_color": "#1746d1", "theme_color": "#1746d1",
  "icons": [{"src": "icon-180.png", "sizes": "180x180", "type": "image/png"}, {"src": "icon-512.png", "sizes": "512x512", "type": "image/png"}]}
