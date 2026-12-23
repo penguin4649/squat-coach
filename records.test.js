@@ -74,5 +74,6 @@ test('each flag marks the number that was judged, and nothing else', () => {
   assert.deepEqual(marked(['balance'], {balancePct: 48, balanceFarPct: 92}), ['重心最偏 92%']);
   assert.deepEqual(marked(['hips-first'], {hipsFirstDeg: 14}), ['起身多前傾 14°']);
   assert.deepEqual(marked(['heel'], {heelLiftPct: 22}), ['腳跟抬高 22%']);
+  assert.deepEqual(marked(['shallow'], {depthDeg: 1.4}), ['深度 高於水平 1.4°']); // the target can be level itself
   assert.deepEqual(marked(['forward', 'shallow', 'fast'], {trunkLeanDeg: 62, depthDeg: 18, downSec: 0.6}), ['深度 高於水平 18°', '前傾 62°', '下蹲 0.6 秒']);
 });

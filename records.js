@@ -55,7 +55,7 @@ export function numbers(r) {
   const has = id => r.flags.includes(id), row = (name, value, bad = false) => ({name, value, bad});
   return [
     ...has('heel') ? [row('腳跟抬高', `${one(r.heelLiftPct)}%`, true)] : [],
-    row('深度', depthText(r.depthDeg), has('shallow')), row('前傾', `${one(r.trunkLeanDeg)}°`, has('forward')),
+    row('深度', has('shallow') ? `高於水平 ${one(r.depthDeg, r.depthDeg < 3 ? 1 : 0)}°` : depthText(r.depthDeg), has('shallow')), row('前傾', `${one(r.trunkLeanDeg)}°`, has('forward')),
     ...has('hips-first') ? [row('起身多前傾', `${one(r.hipsFirstDeg)}°`, true)] : [],
     has('balance') ? row('重心最偏', `${one(r.balanceFarPct)}%`, true) : row('重心', `${one(r.balancePct)}%`),
     row('下蹲', `${one(r.downSec, 1)} 秒`, has('fast')), row('起身', `${one(r.upSec, 1)} 秒`),

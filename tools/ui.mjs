@@ -1,4 +1,5 @@
-// Clicks, swipes and slides through the main page with made-up sets, on an emulated phone. Fails on the first thing that is wrong.
+// Uses the main page on an emulated phone: made-up past sets, and live sets where a recorded person stands in for the pose model.
+// Fails on the first thing that is wrong. tools/e2e.mjs is the one that runs the real model.
 // Needs playwright: node tools/ui.mjs [screenshots-dir]
 import {createServer} from 'node:http';
 import {readFile, mkdir} from 'node:fs/promises';
@@ -6,6 +7,7 @@ import {createRequire} from 'node:module';
 import assert from 'node:assert/strict';
 import {makeSettings} from '../squat.js';
 import {STORE, emptyStore} from '../records.js';
+import {figure, drawn} from '../figure.js';
 
 const shots = process.argv[2], root = new URL('..', import.meta.url).pathname;
 const types = {html: 'text/html', css: 'text/css', js: 'text/javascript', png: 'image/png', webmanifest: 'application/manifest+json'};
@@ -17,7 +19,7 @@ await new Promise(done => server.listen(0, '127.0.0.1', done));
 if (shots) await mkdir(shots, {recursive: true});
 const {chromium, devices} = createRequire(import.meta.url)('playwright');
 const {defaultBrowserType, ...phone} = devices['iPhone 14'];
-const browser = await chromium.launch(), errors = [];
+const browser = await chromium.launch({args: ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream']}), errors = [];
 
 const START = Date.parse('2026-12-22T20:15:00'), DAY = 864e5;
 const rep = (n, flags = [], more = {}) => flags.includes('unclear') ? {n, clear: false, flags}
@@ -25,34 +27,72 @@ const rep = (n, flags = [], more = {}) => flags.includes('unclear') ? {n, clear:
 const reps = (count, flagsOf = () => []) => Array.from({length: count}, (_, i) => rep(i + 1, flagsOf(i + 1)));
 const set = (list, daysAgo = 0) => ({id: START - daysAgo * DAY, sec: 40, reason: '離開畫面', model: 'full', settings: makeSettings(), pictures: 900, clearPictures: 890, trace: [88], reps: list});
 async function open(sets, options = {}) {
-  const context = await browser.newContext({...phone, permissions: ['clipboard-read', 'clipboard-write'], ...options}), page = await context.newPage();
+  const context = await browser.newContext({...phone, permissions: ['camera', 'clipboard-read', 'clipboard-write'], ...options}), page = await context.newPage();
   page.on('pageerror', e => errors.push(String(e)));
   if (sets) await page.addInitScript(([key, text]) => { if (!localStorage.getItem(key)) localStorage.setItem(key, text); }, [STORE, typeof sets === 'string' ? sets : JSON.stringify({...emptyStore(), sets})]);
   await page.goto(`http://127.0.0.1:${server.address().port}/`);
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'the page scrolls sideways');
   return page;
 }
+// The recording stays on its first picture, standing, until counting begins. The page's clock moves a fixed step per picture,
+// so a busy computer cannot change the outcome. speed 3 makes every rep too fast.
+const recording = JSON.parse(await readFile(`${root}/test-data/living-room-7-reps.json`));
+const FAKE_MODEL = `export async function loadLandmarker() {
+  await new Promise(done => setTimeout(done, 300));
+  let shown = 0;
+  return {close() {}, detectForVideo(cam) {
+    const {fps, aspect, points, frames} = window.recording, EVERY = 2;
+    if (document.body.dataset.state === 'active') { shown = Math.min(shown + EVERY, frames.length - 1); window.clock += EVERY * 1000 / fps / window.speed; }
+    else { shown = 0; window.clock += 100; }
+    if (window.nobody) return {landmarks: []};
+    const person = Array.from({length: 33}, () => ({x: 0, y: 0, visibility: 0})), at = frames[shown];
+    points.forEach((p, i) => person[p] = {x: at[i * 3] / 1e4 * aspect * cam.videoHeight / cam.videoWidth, y: at[i * 3 + 1] / 1e4, visibility: at[i * 3 + 2] / 1e4});
+    return {landmarks: [person]};
+  }};
+}`;
+async function openLive(speed) {
+  const page = await open([]);
+  await page.route('**/model.js', route => route.fulfill({contentType: 'text/javascript', body: FAKE_MODEL}));
+  await page.addInitScript(([recording, speed]) => {
+    Object.assign(window, {recording, speed, clock: 0, spoken: [], cameras: 0});
+    performance.now = () => window.clock;
+    Object.defineProperty(window, 'speechSynthesis', {value: {speak: u => window.spoken.push(u.text), cancel() {}}});
+    const media = navigator.mediaDevices, real = media.getUserMedia.bind(media);
+    media.getUserMedia = async want => { window.cameras++; if (window.refuse) throw new DOMException('no', 'NotAllowedError'); return real(want); };
+  }, [recording, speed]);
+  await page.reload();
+  return page;
+}
+const state = (page, name) => page.waitForFunction(name => document.body.dataset.state === name, name);
+const counted = (page, n) => page.waitForFunction(n => document.querySelector('#big').textContent === String(n), n);
 const shot = (page, name) => shots && page.screenshot({path: `${shots}/${name}.png`, fullPage: true});
 const chosen = async page => Number((await page.textContent('#verdict')).match(/第 (\d+) 下/)[1]);
 const checks = {
   async 'a problem rep shows the numbers that were judged'() {
-    const page = await open([set([rep(1), rep(2, ['unclear']), rep(3, ['heel', 'balance', 'hips-first'], {heelLiftPct: 22, balancePct: 48, balanceFarPct: 92, hipsFirstDeg: 14}), rep(4)])]);
+    const faulty = rep(3, ['heel', 'balance', 'hips-first'], {heelLiftPct: 22, balancePct: 48, balanceFarPct: 92, hipsFirstDeg: 14});
+    const page = await open([set([rep(1), rep(2, ['unclear']), faulty, rep(4)])]);
     assert.equal(await chosen(page), 3); // opens on the first problem
     assert.deepEqual(await page.locator('#numbers .flags').allTextContents(), ['腳跟抬高22%', '起身多前傾14°', '重心最偏92%']);
+    const drawing = await page.locator('#figure').innerHTML(), [red, line] = await page.evaluate(() => [getComputedStyle(document.querySelector('#numbers .flags dd')).color, getComputedStyle(document.querySelector('#figure .force')).stroke]);
+    const plain = html => html.replaceAll('></path>', '/>').replaceAll('></circle>', '/>');
+    assert.equal(plain(drawing), figure(drawn(faulty))); assert.equal(line, red);
     await shot(page, 'faults');
     await page.tap('#before'); assert.equal(await chosen(page), 2); assert.equal(await page.isVisible('#body'), false);
-    await page.focus('#chart'); await page.keyboard.press('ArrowLeft'); await page.keyboard.press('ArrowLeft'); assert.equal(await chosen(page), 1);
+    await page.focus('#chart'); await page.keyboard.press('End'); assert.equal(await chosen(page), 4); await page.keyboard.press('Home'); await page.keyboard.press('ArrowLeft'); assert.equal(await chosen(page), 1);
     assert.equal(await page.getAttribute('#chart', 'aria-valuetext'), '第 1 下，沒有明顯問題，大約水平');
   },
   async 'tapping and sliding pick a rep, scrolling past does not'() {
     const page = await open([set(reps(10, n => n === 2 ? ['shallow'] : []))]), touch = await page.context().newCDPSession(page);
     const send = (type, ...points) => touch.send('Input.dispatchTouchEvent', {type, touchPoints: points.map(([x, y], id) => ({x, y, id}))});
     const spots = async () => { await page.evaluate(() => document.querySelector('#chart').scrollIntoView({block: 'center'})); await page.waitForTimeout(200); const b = await page.locator('#chart').boundingBox(); return n => [b.x + b.width * (n - .5) / 10, b.y + 50]; };
-    let at = await spots(); const before = await page.evaluate(() => scrollY), [x, y] = at(8);
-    await send('touchStart', [x, y]); for (let i = 1; i <= 10; i++) await send('touchMove', [x, y - i * 15]); await send('touchEnd'); await page.waitForTimeout(400);
-    assert.ok(await page.evaluate(() => scrollY) > before + 50); assert.equal(await chosen(page), 2);
+    let at = await spots(); const [x, y] = at(8);
+    for (const slant of [0, 5, 8]) { // straight up, then leaning sideways
+      const before = await page.evaluate(() => scrollY);
+      await send('touchStart', [x, y]); for (let i = 1; i <= 10; i++) await send('touchMove', [x - i * slant, y - i * 15]); await send('touchEnd'); await page.waitForTimeout(400);
+      assert.ok(await page.evaluate(() => scrollY) > before + 50); assert.equal(await chosen(page), 2); await spots();
+    }
     at = await spots(); await send('touchStart', at(1)); for (let n = 2; n <= 10; n++) await send('touchMove', at(n)); await send('touchEnd'); assert.equal(await chosen(page), 10);
-    await send('touchStart', at(4)); await send('touchMove', at(5)); await send('touchStart', at(5), at(9)); await send('touchMove', at(5), at(8)); assert.equal(await chosen(page), 5); await send('touchEnd');
+    await send('touchStart', at(4)); await send('touchMove', at(5)); await send('touchStart', at(5), at(9)); await send('touchMove', at(5), at(8)); await page.waitForTimeout(100); assert.equal(await chosen(page), 5); await send('touchEnd');
     await page.touchscreen.tap(...at(7)); assert.equal(await chosen(page), 7);
     await page.click('#learn'); assert.equal(await chosen(page), 7); assert.match(await page.textContent('#baseline'), /前傾超過/);
     await page.click('#forget'); assert.equal(await chosen(page), 7); assert.match(await page.textContent('#baseline'), /還沒有/);
@@ -75,6 +115,25 @@ const checks = {
     assert.ok(await page.evaluate(() => document.querySelector('#figure .head').getBoundingClientRect().top > document.querySelector('#rep').getBoundingClientRect().bottom), 'the head covers the text');
     await shot(await open([set(reps(10))], {colorScheme: 'dark'}), 'dark'); await shot(await open([set(reps(10))], {viewport: {width: 750, height: 340}}), 'landscape');
   },
+  async 'after a good set, another one can be started, also once a baseline is set'() {
+    const page = await openLive(1);
+    await page.evaluate(() => window.nobody = true); await page.tap('#start'); await state(page, 'setup'); await page.waitForFunction(() => document.querySelector('#say').textContent === '請退後'); // the camera's first pictures are dark, which is asked about first
+    assert.deepEqual(await page.locator('#setup li:not(.unknown)').allTextContents(), ['請退後，讓全身都入鏡']);
+    await page.evaluate(() => window.nobody = false); await counted(page, 7); await page.tap('#stop'); await state(page, 'idle');
+    assert.equal(await page.textContent('#headline'), '7 下，7 下沒有明顯問題');
+    await page.click('#learn'); assert.equal(await page.isVisible('#again'), true); await page.click('#forget'); assert.equal(await page.isVisible('#again'), true);
+    await page.evaluate(() => window.refuse = true); await page.click('#again'); await page.waitForSelector('#error:not([hidden])'); assert.equal(await page.isEnabled('#again'), true);
+    const [before, after] = await page.evaluate(() => { window.refuse = false; const before = window.cameras, again = document.querySelector('#again'); again.click(); again.click(); document.querySelector('#start').click(); return [before, window.cameras]; });
+    assert.equal(after - before, 1); assert.equal(await page.isDisabled('#again'), true); await state(page, 'active'); await page.tap('#stop'); await state(page, 'idle');
+    await page.locator('#sets button').first().click(); assert.equal(await page.isVisible('#again'), false);
+  },
+  async 'a set with only bad reps does not sound like a good one'() {
+    const page = await openLive(3);
+    await page.tap('#start'); await counted(page, 7); assert.deepEqual([await page.textContent('#say'), await page.getAttribute('#say', 'class')], ['慢慢下去', 'flags']);
+    await page.tap('#stop'); await state(page, 'idle');
+    const heard = await page.evaluate(() => window.spoken.at(-1)), past = await page.getAttribute('#sets button', 'aria-label');
+    for (const text of [await page.textContent('#headline'), heard, past]) assert.match(text, /7 下，每下都有問題/);
+  },
   async 'damaged or blocked storage still gives a working page'() {
     let page = await open('{broken'); assert.equal(await page.isVisible('#result'), false); assert.equal(await page.isEnabled('#start'), true);
     const context = await browser.newContext(phone); page = await context.newPage(); page.on('pageerror', e => errors.push(String(e)));
@@ -82,4 +141,4 @@ const checks = {
     await page.goto(`http://127.0.0.1:${server.address().port}/`); assert.equal(await page.isEnabled('#start'), true); await page.selectOption('#depth', '0');
   },
 };
-try { for (const [name, run] of Object.entries(checks)) { await run(); console.log('ok', name); } assert.deepEqual(errors, []); } finally { await browser.close(); server.close(); }
+try { await Promise.all(Object.entries(checks).map(async ([name, run]) => { try { await run(); } catch (e) { e.message = `${name}: ${e.message}`; throw e; } console.log('ok', name); })); assert.deepEqual(errors, []); } finally { await browser.close(); server.close(); }

@@ -120,7 +120,7 @@ h3{font-size:16px;margin:18px 0 4px}#forget{margin-top:12px}
       <p class="note" style="margin-top:8px">越長蹲得越深。紅色有問題，空心的看不清楚。</p>
       <div id="rep"><button id="before" aria-label="上一下">‹</button><p id="verdict"></p><button id="after" aria-label="下一下">›</button></div>
       <div id="body"><svg id="figure" class="figure" viewBox="-120 -345 290 357" aria-hidden="true"></svg><dl id="numbers"></dl></div>
-      <p class="note" id="legend">小人是照這一下量到的角度畫的。虛線是水平，黃線是重心。重心 0% 是腳跟，100% 是腳尖，誤差大。</p>
+      <p class="note" id="legend">小人是照這一下量到的角度畫的。虛線是水平，直線是重心。重心 0% 是腳跟，100% 是腳尖，誤差大。</p>
     </div>
     <div id="actions">
       <button id="claude">複製給 Claude 總結</button><button id="learn">設為我的基準</button><button id="copy">複製數據</button><button id="remove" class="plain danger">刪除這組</button>
@@ -312,8 +312,8 @@ const PHASES = {
   setup(s, f) {
     const list = checkSetup(f.points, f.aspect, {brightness: brightness(), rollDeg: tilt?.rollDeg ?? null, pitchDeg: tilt?.pitchDeg ?? null});
     const bad = list.find(c => !c.ok);
-    // Only what is missing, so the list does not cover the person.
-    $('setup').replaceChildren(...list.filter(c => !c.ok || !c.measured).map(c => c.measured ? el('li', '', c.say) : el('li', 'unknown', `${c.label}（沒有量到）`)));
+    // One thing to fix at a time, as spoken. A full list would cover the person, and ask for opposite things when nobody is there.
+    $('setup').replaceChildren(...bad ? [el('li', '', bad.say)] : [], ...list.filter(c => !c.measured).map(c => el('li', 'unknown', `${c.label}（沒有量到）`)));
     if (bad) show(bad.short, 'fix'); else show('站好別動');
     if (bad) {
       s.goodSince = null;
@@ -437,9 +437,10 @@ $('copy').onclick = () => copy(records.report(shown), '已複製');
 $('claude').onclick = () => copy(records.claudePrompt([shown, ...store.sets.filter(s => s.id < shown.id)]), '已複製，打開 Claude 貼上就好。只有數字，沒有影像。');
 // The baseline changed: refresh the page but stay on the same rep.
 function setBaseline(baseline) {
-  const rep = picked;
+  const rep = picked, justDone = !$('again').hidden;
   saveStore({...store, baseline}); showResult(shown);
   if (shown?.reps.length) pick(rep);
+  $('again').hidden = !justDone;
 }
 $('learn').onclick = () => {
   setBaseline(records.baselineFrom(shown));
@@ -453,22 +454,23 @@ $('remove').onclick = () => {
 const move = by => pick(Math.min(shown.reps.length - 1, Math.max(0, picked + by)));
 $('before').onclick = () => move(-1);
 $('after').onclick = () => move(1);
-$('chart').onkeydown = e => { const by = {ArrowLeft: -1, ArrowDown: -1, ArrowRight: 1, ArrowUp: 1}[e.key]; if (by) { e.preventDefault(); move(by); } };
+$('chart').onkeydown = e => { const by = {ArrowLeft: -1, ArrowDown: -1, ArrowRight: 1, ArrowUp: 1, Home: -Infinity, End: Infinity}[e.key]; if (by) { e.preventDefault(); move(by); } };
 // A tap picks a bar. So does sliding sideways. A finger that only scrolls the page past the chart picks nothing.
 const SLIDE_PX = 8;
-let slideFrom = null;
+let from = null, sliding = false; // where the finger went down, or null
 function pickAt(x) {
   const box = $('chart').getBoundingClientRect(), n = shown.reps.length;
   pick(Math.min(n - 1, Math.max(0, Math.floor((x - box.left) / box.width * n))));
 }
-$('chart').onpointerdown = e => { if (e.isPrimary) slideFrom = e.clientX; };
+$('chart').onpointerdown = e => { if (e.isPrimary) { from = {x: e.clientX, y: e.clientY}; sliding = false; } };
 $('chart').onpointermove = e => {
-  if (!e.isPrimary || !e.buttons || slideFrom === null) return;
-  if (Math.abs(e.clientX - slideFrom) >= SLIDE_PX) slideFrom = Infinity; // sliding from here on
-  if (slideFrom === Infinity) pickAt(e.clientX);
+  if (!e.isPrimary || !e.buttons || !from) return;
+  const x = Math.abs(e.clientX - from.x), y = Math.abs(e.clientY - from.y);
+  if (x >= SLIDE_PX && x > 2 * y) sliding = true;
+  if (sliding) pickAt(e.clientX);
 };
-$('chart').onpointerup = e => { if (!e.isPrimary || slideFrom === null) return; pickAt(e.clientX); slideFrom = null; };
-$('chart').onpointercancel = e => { if (e.isPrimary) slideFrom = null; }; // the finger turned out to be scrolling
+$('chart').onpointerup = e => { if (!e.isPrimary || !from) return; pickAt(e.clientX); from = null; };
+$('chart').onpointercancel = e => { if (e.isPrimary) from = null; }; // the finger turned out to be scrolling
 $('more').onclick = () => { showAll = true; showSaved(); };
 for (const id of ['facing', 'depth', 'model']) $(id).onchange = () => saveStore({...store, [id]: $(id).value});
 $('model').addEventListener('change', closeModel);
