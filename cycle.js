@@ -6,7 +6,7 @@ const SIDES = {
   left: {ear: 7, shoulder: 11, elbow: 13, wrist: 15, hip: 23, knee: 25, ankle: 27, heel: 29, toe: 31},
   right: {ear: 8, shoulder: 12, elbow: 14, wrist: 16, hip: 24, knee: 26, ankle: 28, heel: 30, toe: 32},
 };
-const MIN_VISIBILITY = 0.5, HOLD = 0.1;
+const MIN_VISIBILITY = 0.5, HOLD = 0.1, KEPT = 0.4; // seconds a reading must last
 const deg = rad => rad * 180 / Math.PI;
 const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
 const mid = (a, b) => ({x: (a.x + b.x) / 2, y: (a.y + b.y) / 2});
@@ -55,45 +55,59 @@ export function look(points, aspect, side, {needs, view}) {
   };
 }
 
+// Where the hands or feet are: the near one from the side, the middle of both from the front.
+const gripOf = (f, name) => f.others ? mid(f.joints[name], f.others[name]) : f.joints[name];
 // How the person measures while holding the start position.
 export function makeStance(frames) {
   const of = get => median(frames.map(get));
-  return {...Object.fromEntries(['kneeDeg', 'hipDeg', 'elbowDeg', 'trunkDeg', 'leanDeg', 'trunk', 'legHeight'].map(k => [k, of(f => f[k] ?? 0)])), hip: {x: of(f => f.hip.x), y: of(f => f.hip.y)}};
+  return {...Object.fromEntries(['kneeDeg', 'hipDeg', 'elbowDeg', 'trunkDeg', 'leanDeg', 'trunk', 'legHeight'].map(k => [k, of(f => f[k] ?? 0)])), ...Object.fromEntries([['hip', f => f.hip], ...['wrist', 'ankle'].map(n => [n, f => gripOf(f, n)])].map(([n, get]) => [n, {x: of(f => get(f).x), y: of(f => get(f).y)}]))};
 }
 
 // Got up, or let go and moved away. Machines keep the body in one place, so a set can end while the person is still in the picture.
 export function inPlace(f, stance, {stays = {}}) {
   if (stays.trunkDeg && Math.abs(turn(f.trunkDeg - stance.trunkDeg)) > stays.trunkDeg) return false;
-  return !stays.hipPct || dist(f.hip, stance.hip) / stance.trunk * 100 <= stays.hipPct;
+  const far = (a, b) => dist(a, b) / stance.trunk * 100;
+  return !(far(f.hip, stance.hip) > stays.hipPct) && !(stays.footPct && far(gripOf(f, 'ankle'), stance.ankle) > stays.footPct);
 }
 
-// The body as whole numbers for drawing: facing right, y up, trunk 100 long, the hip of the first pose at 0.
+// The body as whole numbers for drawing: facing right, y up, trunk 100 long, the hip of the first pose at 0. Joints that were not seen are left out.
 function poseOf(f, from, spec) {
-  const [back, front] = spec.faces, flip = spec.view === 'side' && from.joints[front].x < from.joints[back].x ? -1 : 1;
+  const clear = j => j.v >= MIN_VISIBILITY, [back, front] = [spec.faces, ['hip', 'knee'], ['shoulder', 'wrist']].find(pair => pair.every(n => clear(from.joints[n]))) ?? spec.faces;
+  const flip = spec.view === 'side' && from.joints[front].x < from.joints[back].x ? -1 : 1;
   const at = p => [Math.round((p.x - from.hip.x) / from.trunk * 100 * flip), Math.round((from.hip.y - p.y) / from.trunk * 100)];
   const names = ['shoulder', 'elbow', 'wrist', 'hip', 'knee', 'ankle', 'toe'];
-  return Object.fromEntries([...names.map(n => [n, at(f.joints[n])]), ...f.others ? names.map(n => [n + '2', at(f.others[n])]) : []]);
+  const half = (joints, mark) => names.filter(n => clear(joints[n])).map(n => [n + mark, at(joints[n])]);
+  return Object.fromEntries([...half(f.joints, ''), ...f.others ? half(f.others, '2') : []]);
 }
 
 const most = (f, value) => held(f, value, HOLD), least = (f, value) => -held(f, x => -value(x), HOLD);
-// Everything an exercise can be judged by. f: the pictures of one rep. low and top: the pictures at its two ends.
+// Everything an exercise can be judged by. f: the pictures of one rep. low and top: the pictures at its two ends. moving: without the rest before the rep. lead: from a moment before the rep to its far end.
+// The start side is read on the way back: how a rep began is how the one before it ended.
 const MEASURES = {
-  bentDeg: ({f, spec}) => least(f, x => x[spec.signal]),
-  straightDeg: ({f, spec}) => most(f, x => x[spec.signal]),
+  bentDeg: ({f, spec, top, sign}) => least(sign > 0 ? f.filter(x => x.t >= top.t) : f, x => x[spec.signal]),
+  straightDeg: ({f, spec, top, sign}) => most(sign < 0 ? f.filter(x => x.t >= top.t) : f, x => x[spec.signal]),
   dropPct: ({f, stance}) => most(f, x => (1 - x.legHeight / stance.legHeight) * 100),
-  swayDeg: ({f, low}) => { const from = low.trunkDeg; return most(f, x => turn(x.trunkDeg - from)) - least(f, x => turn(x.trunkDeg - from)); },
-  sagDeg: ({f}) => Math.max(0, median(f.map(x => -x.lineDeg))),
-  pikeDeg: ({f}) => Math.max(0, median(f.map(x => x.lineDeg))),
+  swayDeg: ({moving, low}) => { const from = low.trunkDeg; return most(moving, x => turn(x.trunkDeg - from)) - least(moving, x => turn(x.trunkDeg - from)); },
+  sagDeg: ({moving}) => Math.max(0, held(moving, x => -x.lineDeg, KEPT)),
+  pikeDeg: ({moving}) => Math.max(0, held(moving, x => x.lineDeg, KEPT)),
   kneeDeg: ({f}) => least(f, x => x.kneeDeg),
   // Only while the hips are down: standing, narrow and wide feet read very differently.
   kneeGapPct: ({f, stance}) => least(f.filter(x => 1 - x.legHeight / stance.legHeight > 0.15), x => x.kneeGapPct),
   handsPct: ({f, top}) => median(f.filter(x => Math.abs(x.t - top.t) <= 0.15).map(x => x.handsPct)),
-  // Hips shooting up first: on the way up the trunk tips further over than it was with the bar held still. Only for lifts that start at the bottom.
-  hipsFirstDeg: ({f, top, stance}) => Math.max(0, most(f.filter(x => x.t <= top.t), x => x.leanDeg) - stance.leanDeg),
+  // Hips shooting up first: the trunk tips further over than it was when the hips were lowest. Only for lifts that start at the bottom.
+  hipsFirstDeg: ({lead}) => {
+    const from = lead.reduce((a, x) => x.hip.y > a.hip.y ? x : a), lean = median(lead.filter(x => Math.abs(x.t - from.t) <= 0.1).map(x => x.leanDeg));
+    return Math.max(0, most(lead.filter(x => x.t >= from.t), x => x.leanDeg) - lean);
+  },
 };
 
 // The limit of a rule: a distance from the person's own good set, or the starting value when there is none.
-export const limitOf = (rule, baseline) => baseline ? baseline[rule.key] + (rule.over === undefined ? -rule.margin : rule.margin) : rule.over ?? rule.under;
+// It stays at least halfway to the starting value, because the same rep reads differently once the phone has moved a little.
+export function limitOf(rule, baseline) {
+  const start = rule.over ?? rule.under; if (!baseline) return start;
+  const own = baseline[rule.key], half = (own + start) / 2;
+  return rule.over === undefined ? Math.min(own - rule.margin, half) : Math.max(own + rule.margin, half);
+}
 export const makeSettings = (spec, baseline = null) => ({limits: Object.fromEntries(spec.rules.map(r => [r.id, r.fixed ? r.over ?? r.under : limitOf(r, baseline)])), baseline: !!baseline});
 const broken = (rule, rep, limit) => rule.over === undefined ? rep[rule.key] < limit : rep[rule.key] > limit;
 
@@ -105,16 +119,17 @@ export function makeBaseline(spec, reps) {
 }
 
 // all: every picture of the rep. low, top: when it started and turned. sign: which way the signal moves on the way out.
-function judge(spec, stance, settings, sign, {all, low, top}, n) {
+function judge(spec, stance, settings, sign, {all, low, top, lead}, n) {
   const f = seenEnough(all);
   if (!f) return {n, clear: false, flags: ['unclear']};
-  const signal = x => sign * signalOf(spec, stance)(x), span = signal(top) - signal(low), done = x => (signal(x) - signal(low)) / span;
+  // At a slant an elbow angle changes mostly in one short stretch, so where the hands go up and down their height is timed instead.
+  const place = spec.pace ? x => gripOf(x, spec.pace).y : signalOf(spec, stance), done = x => (place(x) - place(low)) / (place(top) - place(low));
   // Time the 20%-80% stretch and scale up, as for squats.
   const reach = f.findIndex(x => done(x) >= 0.8), left = Math.max(0, f.slice(0, reach).findLastIndex(x => done(x) <= 0.2));
   const leave = f.findLastIndex(x => done(x) >= 0.8), home = f.findIndex((x, i) => i > leave && done(x) <= 0.2);
   const outSec = (f[reach].t - f[left].t) / 0.41, end = f.at(home < 0 ? -1 : home), backSec = (end.t - f[leave].t) / (0.41 * Math.min(1, Math.max(0.2, (done(f[leave]) - done(end)) / 0.6)));
   const liftsOut = sign === spec.lift;
-  const ctx = {f, low, top, spec, stance};
+  const ctx = {f, moving: f.slice(left), low, top, lead, sign, spec, stance};
   const rep = {n, clear: true, downSec: liftsOut ? backSec : outSec, upSec: liftsOut ? outSec : backSec, pose: [poseOf(low, low, spec), poseOf(top, low, spec)]};
   for (const key of new Set([...spec.rules.map(r => r.key), ...Object.keys(spec.numbers)])) if (MEASURES[key]) rep[key] = MEASURES[key](ctx);
   rep.flags = spec.rules.filter(r => broken(r, rep, settings.limits[r.id])).map(r => r.id);
@@ -129,37 +144,54 @@ const directionOf = (spec, stance) => spec.start === 'straight' ? -1 : spec.star
 // When something covers a joint the model guesses, and the guess can jump. Nothing real turns this fast, not even an arm pointing at the camera, so such a picture counts as not seen.
 const JUMP = {deg: 20, degPerSec: 700, giveUpSec: 0.4}; // after that long the new reading is taken as true
 const QUICKEST_REP = 0.6; // seconds. Anything shorter is guessing too, not a rep
-const BACK = 0.8, HALF_BACK = 0.4; // share of the way back that ends a rep, and that ends it if the next one starts from there
+// A rep is over when the way back is over: the joint turns around, or stops getting closer to the start.
+const BACK = 0.8, HALF_BACK = 0.4; // share of the way back. From the first one a short stop ends the rep, from the second one a real rest
+const STOPPED = {by: 3, sec: 0.3, restSec: 1.2}; // moved less than this in that time
+const LEAD = 1.5; // seconds kept from before the rep
 // push({t, seen, ...look()}) for every picture; returns the finished rep, or null.
 export function createCounter(spec, stance, settings = makeSettings(spec)) {
-  const sign = directionOf(spec, stance), raw = signalOf(spec, stance);
-  let frames, recent, low, top, dip, lastSeen = null, last = null, count = 0;
-  const restart = kept => { frames = kept; low = kept.at(-1) ?? null; top = dip = null; };
-  restart([]); recent = [];
+  const sign = directionOf(spec, stance), raw = signalOf(spec, stance), at = x => sign * raw(x);
+  // Hands and feet start and end a rep where they were at the start of the set. Letting go to drink or stand up is not a rep.
+  const close = (a, b) => dist(a, b) <= 0.8 * stance.trunk, holding = x => !spec.grip || close(gripOf(x, spec.grip), stance[spec.grip]);
+  const tops = [], usual = x => { // and at the far end where the reps before it went
+    if (!spec.grip || tops.length < 3) return true;
+    return close(gripOf(x, spec.grip), {x: median(tops.map(p => p.x)), y: median(tops.map(p => p.y))});
+  };
+  let frames = [], recent = [], low = null, top = null, dip = null, progress = null, last = null, count = 0;
+  const startFrom = x => { low = x; top = dip = progress = null; frames = frames.filter(y => y.t >= x.t - LEAD); };
   return {
     push(f) {
+      const gap = last ? f.t - last.t : 0;
       if (f.seen) {
-        const jumped = last && f.t - last.t < JUMP.giveUpSec && Math.abs(raw(f) - raw(last)) > JUMP.deg + JUMP.degPerSec * (f.t - last.t);
-        if (jumped) f = {...f, seen: false}; else last = f;
+        if (last && gap < JUMP.giveUpSec && Math.abs(raw(f) - raw(last)) > JUMP.deg + JUMP.degPerSec * gap) f = {...f, seen: false}; else last = f;
       }
-      if (f.seen) lastSeen = f.t;
-      else if (lastSeen === null || f.t - lastSeen > 2) { restart([]); recent = []; return null; }
       frames.push(f);
       if (!f.seen) return null;
-      recent = [...recent.slice(-2), f];
       // The middle of the last three pictures: one picture can be wrong.
-      const here = [...recent].sort((a, b) => raw(a) - raw(b))[recent.length >> 1], value = sign * raw(here), at = x => sign * raw(x);
-      if (!low || (!top && value <= at(low))) { low = here; frames = frames.filter(x => x.t > here.t - 0.2); return null; }
-      if (!top) { if (value >= at(low) + spec.swing) top = here; return null; }
+      recent = gap > 0.5 ? [f] : [...recent.slice(-2), f];
+      const here = [...recent].sort((a, b) => raw(a) - raw(b))[recent.length >> 1], value = at(here);
+      if (!top) {
+        const fresh = !low || value <= at(low) || (value < at(low) + spec.swing && (gap > 0.3 || (holding(here) && !holding(low))));
+        if (fresh) startFrom(here); else if (value >= at(low) + spec.swing) top = here;
+        return null;
+      }
       if (value > at(top) && !dip) { top = here; return null; }
-      const back = (at(top) - value) / (at(top) - at(low));
-      if (back >= HALF_BACK && (!dip || value < at(dip))) dip = here;
-      const turned = dip && value > at(dip) + spec.swing * 0.4;
-      if (back < BACK && !turned) return null;
-      const all = turned ? frames.filter(x => x.t <= dip.t) : frames, rep = {all, low, top}, next = turned ? dip : here;
-      const real = held(all.filter(x => x.seen), x => at(x) - at(low), 0.2) >= spec.swing * 0.9; // not a twitch
-      frames = frames.filter(x => x.t >= next.t - 0.2); low = next; top = dip = null;
-      return real && next.t - rep.low.t >= QUICKEST_REP ? judge(spec, stance, settings, sign, rep, ++count) : null;
+      const back = x => (at(top) - at(x)) / (at(top) - at(low));
+      const letGo = dip && holding(dip) && !holding(here); // a straighter arm on the way down to the lap is not part of the rep
+      if (!letGo && back(here) >= HALF_BACK && (!dip || value < at(dip))) dip = here;
+      if (!dip) return null;
+      if (!progress || value < progress.value - STOPPED.by) progress = {value, t: here.t};
+      const nearly = back(dip) >= BACK;
+      const turned = value > at(dip) + spec.swing * (nearly ? 0.25 : 0.4), stopped = here.t - progress.t >= (nearly ? STOPPED.sec : STOPPED.restSec);
+      if (!letGo && !turned && !(stopped && holding(dip))) return null;
+      // The hands never left the far end: the reading wobbled there.
+      if (!holding(dip) && close(gripOf(dip, spec.grip), gripOf(top, spec.grip))) { dip = progress = null; if (value > at(top)) top = here; return null; }
+      const all = frames.filter(x => x.t >= low.t - 0.2 && x.t <= dip.t + 0.15), rep = {all, low, top, lead: frames.filter(x => x.seen && x.t <= top.t)};
+      const real = held(all.filter(x => x.seen), x => at(x) - at(low), 0.2) >= spec.swing * 0.9 // not a twitch
+        && dip.t - low.t >= QUICKEST_REP && holding(low) && holding(dip) && usual(top);
+      if (real && spec.grip) tops.push(gripOf(top, spec.grip));
+      startFrom(dip);
+      return real ? judge(spec, stance, settings, sign, rep, ++count) : null;
     },
   };
 }

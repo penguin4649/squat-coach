@@ -10,15 +10,17 @@ function begin(ex, view = {}, settings = ex.settings(10, null)) {
   const see = pose => pose ? ex.look(points(ex, pose, view), ASPECT, 'left') : {seen: false}, stance = ex.stance(still(ex, 1.5).map(see));
   return {see, stance, counter: ex.counter(stance, settings)};
 }
+// After the last pose the person holds still, where a rep was left or at the start position.
 function run(ex, poses, {settings = ex.settings(10, null), ...view} = {}) {
   const {see, stance, counter} = begin(ex, view, settings);
-  return [...poses, ...still(ex)].map((p, i) => { const m = see(p); return counter.push(m.seen && ex.inPlace(m, stance) ? {t: i / FPS, ...m} : {t: i / FPS, seen: false}); }).filter(Boolean);
+  return [...poses, ...Array(50).fill(poses.at(-1) ?? example(ex, 0))].map((p, i) => { const m = see(p); return counter.push(m.seen && ex.inPlace(m, stance) ? {t: i / FPS, ...m} : {t: i / FPS, seen: false}); }).filter(Boolean);
 }
 const flags = reps => reps.map(r => r.flags);
 const turnUpper = (p, by) => { // tips the trunk, with head and arms, about the hip
   const c = Math.cos(by * Math.PI / 180), s = Math.sin(by * Math.PI / 180), [hx, hy] = p.hip;
   return {...p, ...Object.fromEntries(['shoulder', 'elbow', 'wrist'].map(n => [n, [hx + (p[n][0] - hx) * c - (p[n][1] - hy) * s, hy + (p[n][0] - hx) * s + (p[n][1] - hy) * c]]))};
 };
+const shifted = (p, by) => Object.fromEntries(Object.entries(p).map(([n, [x, y]]) => [n, [x + by, y]]));
 const lift = (p, name, by) => ({...p, [name]: [p[name][0], p[name][1] + by]});
 // How to get each thing wrong. A joint that stops 8 degrees short of the limit: on the way out, or on the way back.
 const HALF = {far: 0.4};
@@ -43,7 +45,7 @@ for (const ex of CYCLES) {
   });
   test(`${ex.name}: counts at 9 pictures per second and with shaky points`, () => {
     const every = (a, n) => a.filter((_, i) => i % n === 0), {see, counter} = begin(ex, {noise: 0.008});
-    assert.equal(every([...times(8, () => rep(ex)), ...still(ex)], 3).map((p, i) => counter.push({t: i * 3 / FPS, ...see(p)})).filter(Boolean).length, 8);
+    assert.equal(every([...times(8, () => rep(ex)), ...still(ex, 1.5)], 3).map((p, i) => counter.push({t: i * 3 / FPS, ...see(p)})).filter(Boolean).length, 8);
   });
   for (const {id, label} of ex.rules) test(`${ex.name}: ${label} is caught`, () => {
     const reps = run(ex, times(3, () => rep(ex, FAULTS[id](ex))));
@@ -59,7 +61,7 @@ for (const ex of CYCLES) {
   if (ex.stays) test(`${ex.name}: getting up ends the set, moving normally does not`, () => {
     const {see, stance} = begin(ex), poses = rep(ex);
     assert.ok(poses.every(p => ex.inPlace(see(p), stance)));
-    const away = ex.view === 'front' ? p => Object.fromEntries(Object.entries(p).map(([n, [x, y]]) => [n, [x + 120, y]])) : p => turnUpper(p, 65);
+    const away = ex.stays.trunkDeg ? p => turnUpper(p, 65) : p => shifted(p, 140);
     assert.equal(ex.inPlace(see(away(poses[0])), stance), false);
   });
   test(`${ex.name}: the start position passes the setup check, the wrong view does not`, () => {
@@ -93,6 +95,57 @@ test('noise from a covered joint is not counted as quick reps', () => {
     const {see, counter} = begin(ex), flutter = i => see(example(ex, 0.5 - 0.5 * Math.cos(2 * Math.PI * i / 13)));
     assert.equal(Array.from({length: 150}, (_, i) => counter.push({t: i / FPS, ...flutter(i)})).filter(Boolean).length, 0, ex.name);
   }
+});
+test('a rep that does not come all the way back is itself flagged, not the next one, also when it is the last', () => {
+  for (const [id, rule] of [['hack-squat', 'short'], ['leg-extension', 'shallow'], ['leg-curl', 'short'], ['romanian-deadlift', 'short'], ['seated-row', 'short'], ['lat-pulldown', 'short'], ['bench-press', 'short'], ['push-up', 'short']]) {
+    const ex = exerciseById(id), {near} = shortOf(ex, rule), whole = rep(ex, {rest: 0}), out = whole.length / 2;
+    const half = whole.slice(0, out + 3), back = [...Array(46).keys()].map(i => example(ex, 1 - (1 - near) * (1 - Math.cos(Math.PI * i / 45)) / 2)), bad = [...half, ...back];
+    const next = [...Array(45).keys()].map(i => example(ex, near + (1 - near) * (1 - Math.cos(Math.PI * i / 45)) / 2)); // goes out again from where it stopped
+    assert.deepEqual(flags(run(ex, [...rep(ex), ...bad, ...next, ...whole.slice(out), ...rep(ex)])), [[], [rule], [], []], ex.name);
+    assert.deepEqual(flags(run(ex, [...rep(ex), ...bad])), [[], [rule]], ex.name);
+  }
+});
+test('a joint hidden for longer than two seconds makes the rep unclear, it does not drop it', () => {
+  for (const ex of CYCLES) {
+    const poses = rep(ex, {hold: 3}); for (let i = 62; i < 137; i++) poses[i] = null;
+    assert.deepEqual(flags(run(ex, [...rep(ex), ...poses, ...rep(ex)])), [[], ['unclear'], []], ex.name);
+  }
+});
+test('letting go of the handles to rest is not a rep', () => {
+  for (const id of ['lat-pulldown', 'seated-row', 'chest-press', 'shoulder-press']) {
+    const ex = exerciseById(id), start = example(ex, 0), hand = (dx, dy, ex1, ey1) => Object.fromEntries(Object.entries(start).map(([n, p]) => {
+      const side = n.endsWith('2') ? -1 : 1, s = start[n.endsWith('2') ? 'shoulder2' : 'shoulder'];
+      return [n, /^wrist/.test(n) ? [s[0] + dx * side, s[1] + dy] : /^elbow/.test(n) ? [s[0] + ex1 * side, s[1] + ey1] : p];
+    }));
+    const down = hand(8, -110, 4, -58), drink = hand(24, 10, 40, -40), go = (a, b, n = 30) => Array.from({length: n}, (_, i) => Object.fromEntries(Object.keys(a).map(k => [k, a[k].map((v, j) => v + (b[k][j] - v) * i / n)])));
+    assert.equal(run(ex, [...times(5, () => rep(ex)), ...go(start, down), ...go(down, drink), ...go(drink, down), ...go(down, drink), ...go(drink, down), ...Array(45).fill(down)]).length, 5, ex.name);
+  }
+});
+test('hips that sag only for a part of the push-up are caught', () => {
+  const ex = exerciseById('push-up'), low = p => lift(p, 'hip', -26);
+  assert.ok(run(ex, times(3, () => rep(ex, {rest: 2, change: (p, k) => k > 0.5 ? low(p) : p}))).every(r => r.flags.includes('sag')));
+});
+test('a deadlift put down with a flatter back than it was picked up with is not hips first', () => {
+  const ex = exerciseById('deadlift'), down = turnUpper(lift(example(ex, 0), 'hip', 14), 14), start = example(ex, 0);
+  const move = (a, b, n) => Array.from({length: n}, (_, i) => Object.fromEntries(Object.keys(a).map(k => [k, a[k].map((v, j) => v + (b[k][j] - v) * i / n)])));
+  const one = [...move(start, example(ex, 1), 36), ...move(example(ex, 1), down, 40), ...move(down, start, 15), ...Array(12).fill(start)];
+  assert.deepEqual(flags(run(ex, [...Array(15).fill(start), ...times(4, () => one)])), clean(4));
+});
+test('a baseline never flags a reading that is still nearer to it than to the starting limit', () => {
+  for (const ex of CYCLES) {
+    const baseline = ex.baseline(run(ex, times(5, () => rep(ex)))), {limits} = ex.settings(10, baseline);
+    for (const r of ex.rules.filter(r => !r.fixed)) assert.ok(Math.abs(limits[r.id] - baseline[r.key]) >= Math.abs((r.over ?? r.under) - baseline[r.key]) / 2 - 1e-9, `${ex.name} ${r.label}`);
+  }
+});
+test('the Smith squat starts with the feet in front of the bar', () => {
+  const ex = exerciseById('smith-squat'), bad = p => ex.check(points(ex, p), ASPECT, calm).filter(c => !c.ok).map(c => c.id);
+  for (const forward of [0, 22, 45, 60]) { const p = example(ex, 0); assert.deepEqual(bad({...p, ankle: [forward, 0], toe: [forward + 40, 0], knee: [forward / 2 + 3, 83]}), [], `${forward}`); }
+  assert.ok(bad(example(ex, 1)).includes('upright'));
+});
+test('the picture of a rep leaves out joints the model did not see', () => {
+  const ex = exerciseById('chest-press'), reps = run(ex, rep(ex), {hidden: ['knee', 'ankle', 'toe']});
+  assert.deepEqual(Object.keys(reps[0].pose[0]).sort(), ['elbow', 'hip', 'shoulder', 'wrist']);
+  assert.ok(reps[0].pose[1].wrist[0] > reps[0].pose[1].shoulder[0]); // still facing right
 });
 for (const ex of EXERCISES.filter(e => e.kind === 'squat')) test(`${ex.name}: counts 12 good reps and flags none`, () => {
   assert.deepEqual(flags(run(ex, times(12, () => rep(ex)))), clean(12));

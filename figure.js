@@ -32,14 +32,14 @@ export function figure(rep, {dots = false} = {}) {
 const SMALLEST = 230; // a narrow pose is not blown up beyond this width
 const LIMBS = [['shoulder', 'elbow', 'wrist'], ['shoulder', 'hip', 'knee', 'ankle', 'toe']];
 const middle = (a, b) => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
-// Every stroke of a body seen from the side or, when it has a second half, from the front. The head sits on the neck, in line with the trunk.
+// Every stroke of a body seen from the side or, when it has a second half, from the front. The head sits on the neck, in line with the trunk. A limb ends where its joints were not seen.
 function strokes(p) {
-  const two = !!p.shoulder2, twin = names => names.map(n => p[n + '2']);
+  const two = !!p.shoulder2, limb = (names, mark = '') => { const points = names.map(n => p[n + mark]), gone = points.indexOf(undefined); return gone < 0 ? points : points.slice(0, gone); };
   const neck = two ? middle(p.shoulder, p.shoulder2) : p.shoulder, hips = two ? middle(p.hip, p.hip2) : p.hip;
   const long = Math.hypot(neck[0] - hips[0], neck[1] - hips[1]) || 1, reach = 20 + HEAD * 0.9;
-  const lines = LIMBS.map(names => names.map(n => p[n]));
+  const lines = LIMBS.map(names => limb(names));
   return {
-    lines: two ? [...lines, ...LIMBS.map(twin), [p.shoulder, p.shoulder2], [p.hip, p.hip2]] : lines,
+    lines: two ? [...lines, ...LIMBS.map(names => limb(names, '2')), [p.shoulder, p.shoulder2], [p.hip, p.hip2]] : lines,
     head: [neck[0] + (neck[0] - hips[0]) / long * reach, neck[1] + (neck[1] - hips[1]) / long * reach],
   };
 }

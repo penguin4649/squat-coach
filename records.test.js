@@ -98,6 +98,17 @@ test('every exercise can be put into words, with nothing missing', () => {
     for (const v of [w.bar(reps[0]), w.target(s.settings)]) assert.ok(v >= 8 && v <= 100, ex.id);
   }
 });
+test('a set that cannot be read is left out, the others stay', () => {
+  const press = exerciseById('leg-press'), good = [set(3, five), anySet(press, 2, [anyRep(press, 1)])];
+  const sets = [good[0], null, {id: 9}, {...set(8, five), exercise: 'gone'}, set(7, [rep(1, {flags: ['gone']})]), set(6, [null]), good[1]];
+  assert.deepEqual(parseStore(JSON.stringify({sets, exercise: 'gone'})), {...emptyStore(), sets: good});
+});
+test('Claude gets every number a rule was judged by', () => {
+  for (const ex of EXERCISES.filter(e => e.kind === 'cycle')) {
+    const [r] = JSON.parse(claudePrompt([anySet(ex, 1e12, [anyRep(ex, 1)])]).split('\n').at(-1)).sets[0].reps;
+    for (const {key} of ex.rules) assert.ok(key in r, `${ex.id} ${key}`);
+  }
+});
 test('Claude only gets earlier sets of the same exercise', () => {
   const press = exerciseById('leg-press'), text = claudePrompt([anySet(press, 3e12, [anyRep(press, 1)]), set(2e12, five), anySet(press, 1e12, [anyRep(press, 1)])]);
   const data = JSON.parse(text.split('\n').at(-1));

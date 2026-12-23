@@ -158,6 +158,16 @@ const checks = {
       await page.reload(); assert.equal(await page.inputValue('#exercise'), id); assert.match(await page.textContent('#sets'), new RegExp(ex.name)); assert.match(await page.textContent('#baseline'), /那組。/);
     }));
   },
+  async 'the picker is locked while loading, and the first hint stays clear of the stop button'() {
+    await Promise.all([320, 390].flatMap(width => ['chest-press', 'leg-press'].map(async id => {
+      const page = await openLive(1); await page.setViewportSize({width, height: 664});
+      await page.evaluate(() => window.nobody = true); await page.selectOption('#exercise', id); await page.tap('#start');
+      assert.equal(await page.isDisabled('#exercise'), true); await state(page, 'setup'); assert.equal(await page.isEnabled('#exercise'), true);
+      await page.waitForFunction(() => document.querySelector('#say').textContent === '請退後');
+      assert.ok(await page.evaluate(() => document.querySelector('#setup').getBoundingClientRect().right < document.querySelector('#stop').getBoundingClientRect().left), `${id} at ${width}`);
+      await shot(page, `hint-${id}-${width}`);
+    })));
+  },
   async 'sets and the baseline from before other exercises still work'() {
     const {exercise, baselines, ...old} = emptyStore(), good = set(reps(6));
     const page = await open(JSON.stringify({...old, sets: [good], baseline: {trunkLeanDeg: 36, heelLiftPct: 1, balancePct: 50, id: good.id, model: 'full'}}));

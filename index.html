@@ -26,7 +26,7 @@ body:is([data-state=setup],[data-state=countdown],[data-state=active]) #stage{po
 #stop{position:absolute;top:max(16px,env(safe-area-inset-top));right:16px;pointer-events:auto;background:#2c3866e6;color:#fff;min-height:52px;padding-inline:22px;font-size:18px}
 #big{position:absolute;top:max(8px,env(safe-area-inset-top));left:20px;font:800 clamp(150px,46vmin,340px)/.95 var(--num);font-variant-numeric:tabular-nums;letter-spacing:-.04em;text-shadow:0 2px 24px #0a1024cc}
 body[data-state=countdown] #big{inset:0 0 var(--band);display:grid;place-items:center;color:var(--go);font-size:clamp(240px,76vmin,560px)}
-#setup{list-style:none;position:absolute;top:max(16px,env(safe-area-inset-top));left:16px;margin:0;padding:10px 18px 10px 14px;border-radius:18px;background:#0a1024cc;font-size:clamp(18px,4.6vmin,30px);line-height:1.45}
+#setup{list-style:none;position:absolute;top:max(16px,env(safe-area-inset-top));left:16px;margin:0 116px 0 0;padding:10px 18px 10px 14px;border-radius:18px;background:#0a1024cc;font-size:clamp(18px,4.6vmin,30px);line-height:1.45}
 #setup:empty{display:none}
 #setup li::before{content:"";display:inline-block;width:.62em;height:.62em;margin:0 .6em 0 .1em;border-radius:50%;border:.14em solid #fff}
 #setup li.unknown{color:#c3cce6}#setup li.unknown::before{border-color:#8b97bd;border-style:dotted}
@@ -146,7 +146,7 @@ h3{font-size:16px;margin:18px 0 4px}#forget{margin-top:12px}
       <li>在最上面選動作，照上面寫的位置架手機。手機要擺正。</li>
       <li>關掉靜音模式，音量調大。按下開始會說「準備」，沒聽到就先檢查音量。</li>
       <li>穿貼身一點的衣服。走到定點，照畫面說的擺好開始的姿勢。位置對了會自動開始。</li>
-      <li>做完直接走出畫面，或離開器材，5 秒後自動結束。</li>
+      <li>做完走出畫面，5 秒後自動結束。離開器材多半也會。沒有結束就按「結束」。</li>
     </ol></details>
   </section>
   <section>
@@ -184,7 +184,7 @@ function setState(name) {
   document.body.dataset.state = name;
   const live = name !== 'idle' && name !== 'loading';
   $('intro').hidden = live; $('hud').hidden = !live;
-  $('start').disabled = $('again').disabled = $('model').disabled = name === 'loading';
+  $('start').disabled = $('again').disabled = $('model').disabled = $('exercise').disabled = name === 'loading';
   $('setup').hidden = name !== 'setup'; $('big').hidden = name === 'setup';
   $('big').textContent = name === 'active' ? '0' : ''; show('');
 }
@@ -221,7 +221,7 @@ function showResult(s) {
   if (!s) return;
   const sum = records.summarize(s), ex = records.exerciseOf(s), words = records.wordsFor(ex);
   $('name').textContent = ex.name;
-  $('headline').replaceChildren(...sum.count ? [el('b', '', `${sum.count} 下`), el('span', 'pause', '，'), records.goodText(sum)] : ['這組沒有數到動作']);
+  $('headline').replaceChildren(...sum.count ? [el('b', '', `${sum.count} 下`), el('span', 'pause', '，'), records.goodText(sum)] : [`這組沒有數到${ex.kind === 'squat' ? '深蹲' : '動作'}`]);
   $('common').replaceChildren(...sum.problems.map(p => el('span', p.id, `${p.label} ${p.n} 下`)));
   $('average').textContent = sum.average;
   $('slow').hidden = !sum.count || s.pictures / s.sec >= SLOW;
@@ -349,7 +349,7 @@ const PHASES = {
     const bad = list.find(c => !c.ok);
     // One thing to fix at a time, as spoken. A full list would cover the person, and ask for opposite things when nobody is there.
     $('setup').replaceChildren(...bad ? [el('li', '', bad.say)] : [], ...list.filter(c => !c.measured).map(c => el('li', 'unknown', `${c.label}（沒有量到）`)));
-    if (bad) show(bad.short, 'fix'); else show('站好別動');
+    if (bad) show(bad.short, 'fix'); else show('保持別動');
     if (bad) {
       s.goodSince = null;
       if (s.badId !== bad.id) { s.badId = bad.id; s.badSince = f.t; }
@@ -483,7 +483,7 @@ function setBaseline(exercise, baseline) {
 }
 $('learn').onclick = () => {
   setBaseline(records.exerciseOf(shown).id, records.baselineFrom(shown));
-  $('status').textContent = '已設為基準，下一組開始用。';
+  $('status').textContent = `已設為${records.exerciseOf(shown).name}的基準，下一組開始用。`;
 };
 $('forget').onclick = () => setBaseline(store.exercise, null);
 $('remove').onclick = () => {

@@ -1,7 +1,7 @@
 // Saved sets, and the text made from them. No page and no storage here.
 // A set: {id: start time in ms, exercise, sec, reason, model, settings, pictures, clearPictures, reps, trace}. reps and settings come from the exercise.
 // Sets saved before there was more than one exercise have no `exercise`: they are bodyweight squats.
-import {exerciseById} from './exercises.js';
+import {exerciseById, isExercise} from './exercises.js';
 
 export const STORE = 'squat-coach-v2'; // the name it is saved under
 const VERSION = 'v2', MAX_SETS = 200, SETS_FOR_CLAUDE = 10;
@@ -17,7 +17,8 @@ export function parseStore(text) {
     const s = JSON.parse(text);
     if (!Array.isArray(s.sets)) return emptyStore();
     const {baseline, ...rest} = s; // from when squats were the only exercise
-    return {...emptyStore(), ...rest, baselines: {...baseline && {squat: baseline}, ...s.baselines}};
+    const readable = x => Array.isArray(x?.reps) && isExercise(x.exercise ?? 'squat') && x.reps.every(r => r?.flags?.every?.(id => exerciseOf(x).rule(id))); // one damaged set must not hide the others
+    return {...emptyStore(), ...rest, sets: s.sets.filter(readable), exercise: exerciseById(s.exercise).id, baselines: {...baseline && {squat: baseline}, ...s.baselines}};
   } catch { return emptyStore(); }
 }
 // Newest first. Saving the same set again replaces it, so it can be saved after every rep.
@@ -98,27 +99,27 @@ const squatWords = ex => ({
 
 const unit = key => key.endsWith('Pct') ? '%' : '°';
 function cycleWords(ex) {
-  const names = Object.entries(ex.numbers), {key, from, to} = ex.bar, share = v => cut((v - from) / (to - from) * 100), limiting = ex.rules.find(x => x.key === key);
+  const [down, up] = ex.words, names = Object.entries(ex.numbers), judged = ex.rules.filter(x => x.key !== 'downSec' && !(x.key in ex.numbers)), {key, from, to} = ex.bar, share = v => cut((v - from) / (to - from) * 100), limiting = ex.rules.find(x => x.key === key);
   const show = (r, k) => `${one(r[k])}${unit(k)}`;
   return {
-    numbers: r => [...ex.rules.filter(x => r.flags.includes(x.id) && x.key !== 'downSec' && !(x.key in ex.numbers)).map(x => row(x.label, show(r, x.key), true)),
+    numbers: r => [...judged.filter(x => r.flags.includes(x.id)).map(x => row(x.label, show(r, x.key), true)),
       ...names.map(([k, name]) => row(name, show(r, k), r.flags.some(id => ex.rule(id).key === k))).filter(x => x.bad || !x.value.match(/^0\D/)),
-      row('放下', `${one(r.downSec, 1)} 秒`, r.flags.includes('fast')), row('出力', `${one(r.upSec, 1)} 秒`)],
-    rep: r => `${names.map(([k, name]) => `${name} ${show(r, k)}`).join('，')}，放下 ${one(r.downSec, 1)} 秒、出力 ${one(r.upSec, 1)} 秒`,
+      row(down, `${one(r.downSec, 1)} 秒`, r.flags.includes('fast')), row(up, `${one(r.upSec, 1)} 秒`)],
+    rep: r => `${names.map(([k, name]) => `${name} ${show(r, k)}`).join('，')}，${down} ${one(r.downSec, 1)} 秒、${up} ${one(r.upSec, 1)} 秒`,
     average: reps => `平均${ex.numbers[key]} ${one(mean(reps.map(r => r[key])))}${unit(key)}`,
     chart: {text: ex.bar.text, longer: ex.bar.longer, limit: '提醒界線'},
     spoken: r => `${ex.numbers[key]} ${show(r, key)}`,
     bar: r => share(r[key]), target: s => share(s.limits[limiting.id]),
-    legend: ['小人是照這一下量到的位置畫的。淡的是起點，清楚的是另一頭。', ...Object.values(ex.notes ?? {})].join(''),
+    legend: ['小人是照這一下量到的位置畫的。淡的是起點，清楚的是另一頭。', ...ex.unit === '°' ? ['角度 180° 是完全伸直，越小越彎。'] : [], ...Object.values(ex.notes ?? {})].join(''),
     limits: s => [...ex.rules.map(r => `${r.label} ${one(s.limits[r.id], r.key === 'downSec' ? 1 : 0)}${r.key === 'downSec' ? ' 秒' : unit(r.key)}`), s.baseline ? '用個人基準' : '沒有個人基準'].join('，'),
-    line: r => ex.rules.filter(x => x.key !== 'downSec' && !(x.key in ex.numbers)).map(x => `${x.label} ${show(r, x.key)}`).join('，'),
+    line: r => judged.map(x => `${x.label} ${show(r, x.key)}`).join('，'),
     trace: ex.signal === 'dropPct' ? '大腿長度比例' : {kneeDeg: '膝角', hipDeg: '髖角', elbowDeg: '肘角'}[ex.signal],
     baseline: () => `${ex.rules.filter(r => !r.fixed).map(r => ex.numbers[r.key] ?? r.label).filter((x, i, a) => a.indexOf(x) === i).join('、')}跟那組差太多才提醒。`,
     claude: {
       exercise: ex.id, advice: '',
-      columns: [...names.map(([k, name]) => `- ${k}：${name}，單位 ${unit(k)}。${ex.notes?.[k] ?? ''}`), '- downSec、upSec：放下重量和出力的秒數。', '- limits：每種問題的提醒界線，用問題的代號對照。'].join('\n'),
+      columns: [...[...names, ...judged.map(x => [x.key, x.label])].map(([k, name]) => `- ${k}：${name}，單位 ${unit(k)}。${ex.notes?.[k] ?? ''}`), ...ex.unit === '°' ? ['- 關節角度 180° 是完全伸直，越小越彎。'] : [], `- downSec、upSec：${down}和${up}的秒數。`, '- limits：每種問題的提醒界線，用問題的代號對照。'].join('\n'),
       settings: s => ({limits: Object.fromEntries(Object.entries(s.limits).map(([id, v]) => [id, round(v, 1)]))}),
-      rep: r => Object.fromEntries(names.map(([k]) => [k, round(r[k])])),
+      rep: r => Object.fromEntries([...names.map(([k]) => k), ...judged.map(x => x.key)].map(k => [k, round(r[k])])),
     },
   };
 }
