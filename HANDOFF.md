@@ -4,7 +4,7 @@
 
 ## 一句話現況
 
-31 個動作都寫好了，在電腦上用真人影片、器材動畫和模擬人測過。正式頁（`main`）是前 16 個，新增的 15 個在分支 `claude/tender-cori-u1pb32`，等使用者決定上線。**還沒有人在 iPhone 上用它做過任何一組**。下一步是使用者的實測數據。
+31 個動作都寫好了，在電腦上用真人影片、器材動畫和模擬人測過。全部已上線。**還沒有人在 iPhone 上用它做過任何一組**。下一步是使用者的實測數據。
 
 - 正式頁：https://penguin4649.github.io/squat-coach/ （只跟著 `main` 更新）
 - 角度比對：https://penguin4649.github.io/squat-coach/check.html
