@@ -424,6 +424,7 @@ function finish(reason) {
     if (reason !== '手動結束') fail(`${reason}，請再按一次「開始一組」。`);
     return;
   }
+  const last = s.counter.finish?.(); if (last) s.reps.push(last);
   const done = toRecord(s, reason), sum = records.summarize(done), worst = sum.problems.find(p => p.id !== 'unclear');
   const saved = !done.reps.length || saveStore(records.withSet(store, done));
   showResult(done); showSaved(); $('again').hidden = false;

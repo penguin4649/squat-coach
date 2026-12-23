@@ -17,8 +17,9 @@ export function parseStore(text) {
     const s = JSON.parse(text);
     if (!Array.isArray(s.sets)) return emptyStore();
     const {baseline, ...rest} = s; // from when squats were the only exercise
-    const readable = x => Array.isArray(x?.reps) && isExercise(x.exercise ?? 'squat') && x.reps.every(r => r?.flags?.every?.(id => exerciseOf(x).rule(id))); // one damaged set must not hide the others
-    return {...emptyStore(), ...rest, sets: s.sets.filter(readable), exercise: exerciseById(s.exercise).id, baselines: {...baseline && {squat: baseline}, ...s.baselines}};
+    const readable = x => Array.isArray(x?.reps) && Array.isArray(x.trace) && !!x.settings && isExercise(x.exercise ?? 'squat') && x.reps.every(r => r?.flags?.every?.(id => exerciseOf(x).rule(id))); // one damaged set must not hide the others
+    const all = [...s.sets, ...s.unread ?? []], unread = all.filter(x => x && !readable(x)); // kept, in case a later version can read them
+    return {...emptyStore(), ...rest, sets: all.filter(readable), ...unread.length && {unread}, exercise: exerciseById(s.exercise).id, baselines: {...baseline && {squat: baseline}, ...s.baselines}};
   } catch { return emptyStore(); }
 }
 // Newest first. Saving the same set again replaces it, so it can be saved after every rep.

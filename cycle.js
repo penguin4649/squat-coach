@@ -66,6 +66,7 @@ export function makeStance(frames) {
 // Got up, or let go and moved away. Machines keep the body in one place, so a set can end while the person is still in the picture.
 export function inPlace(f, stance, {stays = {}}) {
   if (stays.trunkDeg && Math.abs(turn(f.trunkDeg - stance.trunkDeg)) > stays.trunkDeg) return false;
+  if (f.hipDeg > stays.hipDeg) return false;
   const far = (a, b) => dist(a, b) / stance.trunk * 100;
   return !(far(f.hip, stance.hip) > stays.hipPct) && !(stays.footPct && far(gripOf(f, 'ankle'), stance.ankle) > stays.footPct);
 }
@@ -146,19 +147,28 @@ const JUMP = {deg: 20, degPerSec: 700, giveUpSec: 0.4}; // after that long the n
 const QUICKEST_REP = 0.6; // seconds. Anything shorter is guessing too, not a rep
 // A rep is over when the way back is over: the joint turns around, or stops getting closer to the start.
 const BACK = 0.8, HALF_BACK = 0.4; // share of the way back. From the first one a short stop ends the rep, from the second one a real rest
-const STOPPED = {by: 3, sec: 0.3, restSec: 1.2}; // moved less than this in that time
-const LEAD = 1.5; // seconds kept from before the rep
+const STOPPED = {by: 3, sec: 0.3, restSec: 2.5}; // moved less than this in that time
+const LEAD = 0.7; // seconds kept from before the rep. Longer, and settling down over the bar looks like part of the lift
 // push({t, seen, ...look()}) for every picture; returns the finished rep, or null.
 export function createCounter(spec, stance, settings = makeSettings(spec)) {
   const sign = directionOf(spec, stance), raw = signalOf(spec, stance), at = x => sign * raw(x);
-  // Hands and feet start and end a rep where they were at the start of the set. Letting go to drink or stand up is not a rep.
+  // Hands or feet start and end a rep where they were at the start of the set. Letting go to drink, or standing up, is not a rep.
   const close = (a, b) => dist(a, b) <= 0.8 * stance.trunk, holding = x => !spec.grip || close(gripOf(x, spec.grip), stance[spec.grip]);
-  const tops = [], usual = x => { // and at the far end where the reps before it went
-    if (!spec.grip || tops.length < 3) return true;
+  const tops = [], usual = x => { // and hands go, at the far end, where the reps before it went
+    if (spec.grip !== 'wrist' || tops.length < 3) return true;
     return close(gripOf(x, spec.grip), {x: median(tops.map(p => p.x)), y: median(tops.map(p => p.y))});
   };
   let frames = [], recent = [], low = null, top = null, dip = null, progress = null, last = null, count = 0;
   const startFrom = x => { low = x; top = dip = progress = null; frames = frames.filter(y => y.t >= x.t - LEAD); };
+  const back = x => (at(top) - at(x)) / (at(top) - at(low));
+  const finishRep = () => {
+    const all = frames.filter(x => x.t >= low.t - 0.2 && x.t <= dip.t + 0.15), rep = {all, low, top, lead: frames.filter(x => x.seen && x.t <= top.t)};
+    const real = held(all.filter(x => x.seen), x => at(x) - at(low), 0.2) >= spec.swing * 0.9 // not a twitch
+      && dip.t - low.t >= QUICKEST_REP && holding(low) && holding(dip) && usual(top);
+    if (real && spec.grip) tops.push(gripOf(top, spec.grip));
+    startFrom(dip);
+    return real ? judge(spec, stance, settings, sign, rep, ++count) : null;
+  };
   return {
     push(f) {
       const gap = last ? f.t - last.t : 0;
@@ -176,8 +186,7 @@ export function createCounter(spec, stance, settings = makeSettings(spec)) {
         return null;
       }
       if (value > at(top) && !dip) { top = here; return null; }
-      const back = x => (at(top) - at(x)) / (at(top) - at(low));
-      const letGo = dip && holding(dip) && !holding(here); // a straighter arm on the way down to the lap is not part of the rep
+      const letGo = dip && back(dip) >= BACK && holding(dip) && !holding(here); // a straighter arm on the way down to the lap is not part of the rep
       if (!letGo && back(here) >= HALF_BACK && (!dip || value < at(dip))) dip = here;
       if (!dip) return null;
       if (!progress || value < progress.value - STOPPED.by) progress = {value, t: here.t};
@@ -186,12 +195,9 @@ export function createCounter(spec, stance, settings = makeSettings(spec)) {
       if (!letGo && !turned && !(stopped && holding(dip))) return null;
       // The hands never left the far end: the reading wobbled there.
       if (!holding(dip) && close(gripOf(dip, spec.grip), gripOf(top, spec.grip))) { dip = progress = null; if (value > at(top)) top = here; return null; }
-      const all = frames.filter(x => x.t >= low.t - 0.2 && x.t <= dip.t + 0.15), rep = {all, low, top, lead: frames.filter(x => x.seen && x.t <= top.t)};
-      const real = held(all.filter(x => x.seen), x => at(x) - at(low), 0.2) >= spec.swing * 0.9 // not a twitch
-        && dip.t - low.t >= QUICKEST_REP && holding(low) && holding(dip) && usual(top);
-      if (real && spec.grip) tops.push(gripOf(top, spec.grip));
-      startFrom(dip);
-      return real ? judge(spec, stance, settings, sign, rep, ++count) : null;
+      return finishRep();
     },
+    // The set is over: a rep that was back but had not come to rest yet still counts.
+    finish: () => dip && back(dip) >= BACK ? finishRep() : null,
   };
 }

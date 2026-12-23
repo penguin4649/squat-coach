@@ -101,7 +101,7 @@ test('every exercise can be put into words, with nothing missing', () => {
 test('a set that cannot be read is left out, the others stay', () => {
   const press = exerciseById('leg-press'), good = [set(3, five), anySet(press, 2, [anyRep(press, 1)])];
   const sets = [good[0], null, {id: 9}, {...set(8, five), exercise: 'gone'}, set(7, [rep(1, {flags: ['gone']})]), set(6, [null]), good[1]];
-  assert.deepEqual(parseStore(JSON.stringify({sets, exercise: 'gone'})), {...emptyStore(), sets: good});
+  assert.deepEqual(parseStore(JSON.stringify({sets, exercise: 'gone'})), {...emptyStore(), sets: good, unread: [sets[2], sets[3], sets[4], sets[5]]});
 });
 test('Claude gets every number a rule was judged by', () => {
   for (const ex of EXERCISES.filter(e => e.kind === 'cycle')) {

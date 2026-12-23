@@ -36,8 +36,8 @@ const PHONE_SIDE = '手機放在身體側面，約坐著時胸口的高度，離
 // ---- Exercises judged by cycle.js ----
 // signal: the joint that goes out and back. start: whether it starts straight or bent. swing: the least movement that counts.
 // lift: 1 when lifting the weight makes the signal grow, -1 when it shrinks. needs: joints that must be in view.
-// faces: from the first to the second joint is forward. stays: how far the body may move before it counts as having got up. footPct only where no plate covers the feet.
-// grip: the joint that holds or stands on the weight, which must be back where it was for a rep to count. pace: time the rep by the height of this joint.
+// faces: from the first to the second joint is forward. stays: how far the body may move before it counts as having got up. footPct only where no plate covers the feet. hipDeg: straighter than this is standing.
+// grip: the joint that holds or stands on the weight, which must be back where it was for a rep to count. Only where the machine or rack fixes that place. pace: time the rep by the height of this joint.
 // words: what the two halves of a rep are called, when 放下 and 出力 do not fit.
 // anyAngle: may be filmed at a slant.
 // bar: what a longer bar on the chart means, and the values at no bar and at a full one.
@@ -59,7 +59,7 @@ const CYCLES = [
   },
   {
     id: 'hack-squat', name: '哈克深蹲', group: '腿', view: 'side', needs: LEGS, faces: ['ankle', 'toe'],
-    signal: 'kneeDeg', start: 'straight', swing: 35, lift: 1, unit: '°', stays: {trunkDeg: 30, hipPct: 120, footPct: 60}, words: ['下去', '起來'],
+    signal: 'kneeDeg', start: 'straight', swing: 35, lift: 1, unit: '°', stays: {trunkDeg: 30, hipPct: 150, footPct: 60}, words: ['下去', '起來'],
     place: '手機放在身體側面，約髖部高，離 2 到 3 公尺。', ready: {short: '腿先伸直', say: '背靠好，腿先伸直', ok: m => m.kneeDeg > 140},
     rules: [
       {id: 'shallow', label: '蹲不夠深', short: '再低一點', say: '再下去一點', key: 'bentDeg', over: 100, margin: 12},
@@ -72,7 +72,7 @@ const CYCLES = [
   },
   {
     id: 'leg-press', name: '腿推', group: '腿', view: 'side', needs: ['hip', 'knee', 'ankle', 'shoulder'], faces: ['hip', 'knee'],
-    signal: 'kneeDeg', start: 'either', swing: 25, lift: 1, unit: '°', stays: {...SITTING, hipPct: 150, footPct: 110}, grip: 'ankle', // on some machines the seat slides, not the plate
+    signal: 'kneeDeg', start: 'either', swing: 25, lift: 1, unit: '°', stays: {...SITTING, hipPct: 150, hipDeg: 155}, grip: 'ankle', // on some machines the seat slides, not the plate
     place: PHONE_SIDE + '腳踏板和頭都要拍得到。可以稍微偏腳那邊，不要偏椅背那邊。', ready: {short: '坐好踩穩', say: '坐好，腳踩在踏板上', ok: m => m.hipDeg < 140},
     rules: [
       {id: 'shallow', label: '放不夠低', short: '再放低一點', say: '再放低一點', key: 'bentDeg', over: 105, margin: 12},
@@ -99,7 +99,7 @@ const CYCLES = [
   },
   {
     id: 'leg-curl', name: '腿後勾（坐或趴）', group: '腿', view: 'side', needs: LEGS, faces: ['hip', 'knee'],
-    signal: 'kneeDeg', start: 'straight', swing: 30, lift: -1, unit: '°', stays: SITTING, grip: 'ankle',
+    signal: 'kneeDeg', start: 'straight', swing: 30, lift: -1, unit: '°', stays: SITTING,
     place: PHONE_SIDE, ready: {short: '腿先伸直', say: '坐好或趴好，腿先伸直', ok: m => m.kneeDeg > 135},
     rules: [
       {id: 'shallow', label: '沒勾到底', short: '再勾多一點', say: '再勾多一點', key: 'bentDeg', over: 105, margin: 12},
@@ -113,7 +113,7 @@ const CYCLES = [
   },
   {
     id: 'deadlift', name: '硬舉', group: '背和髖', view: 'side', needs: LEGS, faces: ['ankle', 'toe'],
-    signal: 'hipDeg', start: 'bent', swing: 50, lift: 1, unit: '°', countdown: false, stays: {hipPct: 130},
+    signal: 'hipDeg', start: 'bent', swing: 50, lift: 1, unit: '°', countdown: false, stays: {hipPct: 200},
     place: '手機放在身體側面，約膝蓋到髖部高，離 2.5 到 3 公尺。槓片可能擋住腳，稍微偏前面一點拍。', ready: {short: '彎腰握好槓', say: '彎腰握好槓，停一下', ok: m => m.hipDeg < 125 && m.leanDeg > 25},
     after: '每一下都要放回地上才算。做完最後一下，直接站起來走開就好。',
     rules: [
@@ -126,7 +126,7 @@ const CYCLES = [
   },
   {
     id: 'romanian-deadlift', name: '羅馬尼亞硬舉', group: '背和髖', view: 'side', needs: LEGS, faces: ['ankle', 'toe'],
-    signal: 'hipDeg', start: 'straight', swing: 40, lift: 1, unit: '°', stays: {hipPct: 100},
+    signal: 'hipDeg', start: 'straight', swing: 40, lift: 1, unit: '°', stays: {hipPct: 200},
     place: '手機放在身體側面，約髖部高，離 2.5 到 3 公尺。', ready: {short: '請站直', say: '拿好重量，先站直', ok: m => m.hipDeg > 150 && m.leanDeg < 25},
     after: '從架上拿起和放回最準。如果最後放回地上，可能會多算 1 下。',
     rules: [
@@ -197,7 +197,7 @@ const CYCLES = [
   },
   {
     id: 'push-up', name: '伏地挺身', group: '胸和肩', view: 'side', needs: ['shoulder', 'elbow', 'wrist', 'hip', 'ankle'], faces: ['ankle', 'shoulder'],
-    signal: 'elbowDeg', start: 'straight', swing: 35, lift: 1, unit: '°', stays: {trunkDeg: 45}, grip: 'wrist', words: ['下去', '起來'],
+    signal: 'elbowDeg', start: 'straight', swing: 35, lift: 1, unit: '°', stays: {trunkDeg: 45}, words: ['下去', '起來'],
     place: '把手機橫著立在地上或矮凳上，在身體側面，離 2 到 3 公尺。從頭到腳都要拍得到。', ready: {short: '撐好手伸直', say: '撐好，手伸直，身體拉平', ok: m => m.elbowDeg > 140 && m.leanDeg > 45},
     rules: [
       {id: 'sag', label: '腰往下掉', short: '肚子收緊', say: '肚子收緊，腰別往下掉', key: 'sagDeg', over: 10, margin: 7},

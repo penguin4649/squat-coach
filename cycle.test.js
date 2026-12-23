@@ -13,7 +13,7 @@ function begin(ex, view = {}, settings = ex.settings(10, null)) {
 // After the last pose the person holds still, where a rep was left or at the start position.
 function run(ex, poses, {settings = ex.settings(10, null), ...view} = {}) {
   const {see, stance, counter} = begin(ex, view, settings);
-  return [...poses, ...Array(50).fill(poses.at(-1) ?? example(ex, 0))].map((p, i) => { const m = see(p); return counter.push(m.seen && ex.inPlace(m, stance) ? {t: i / FPS, ...m} : {t: i / FPS, seen: false}); }).filter(Boolean);
+  return [...poses, ...Array(120).fill(poses.at(-1) ?? example(ex, 0))].map((p, i) => { const m = see(p); return counter.push(m.seen && ex.inPlace(m, stance) ? {t: i / FPS, ...m} : {t: i / FPS, seen: false}); }).filter(Boolean);
 }
 const flags = reps => reps.map(r => r.flags);
 const turnUpper = (p, by) => { // tips the trunk, with head and arms, about the hip
@@ -61,7 +61,7 @@ for (const ex of CYCLES) {
   if (ex.stays) test(`${ex.name}: getting up ends the set, moving normally does not`, () => {
     const {see, stance} = begin(ex), poses = rep(ex);
     assert.ok(poses.every(p => ex.inPlace(see(p), stance)));
-    const away = ex.stays.trunkDeg ? p => turnUpper(p, 65) : p => shifted(p, 140);
+    const away = ex.stays.trunkDeg ? p => turnUpper(p, 65) : p => shifted(p, 220);
     assert.equal(ex.inPlace(see(away(poses[0])), stance), false);
   });
   test(`${ex.name}: the start position passes the setup check, the wrong view does not`, () => {
@@ -119,6 +119,23 @@ test('letting go of the handles to rest is not a rep', () => {
     }));
     const down = hand(8, -110, 4, -58), drink = hand(24, 10, 40, -40), go = (a, b, n = 30) => Array.from({length: n}, (_, i) => Object.fromEntries(Object.keys(a).map(k => [k, a[k].map((v, j) => v + (b[k][j] - v) * i / n)])));
     assert.equal(run(ex, [...times(5, () => rep(ex)), ...go(start, down), ...go(down, drink), ...go(drink, down), ...go(down, drink), ...go(drink, down), ...Array(45).fill(down)]).length, 5, ex.name);
+  }
+});
+test('real reps are never thrown away: shallow ones first, or the body moved half a metre along during a push-up set', () => {
+  for (const ex of CYCLES) assert.equal(run(ex, [...times(3, () => rep(ex, {far: 0.6})), ...times(5, () => rep(ex))]).length, 8, ex.name);
+  const ex = exerciseById('push-up');
+  assert.equal(run(ex, [...times(3, () => rep(ex)), ...Array(40).fill(null), ...times(4, () => rep(ex, {change: p => shifted(p, 90)}))]).length, 7);
+});
+test('a stop of a second and a half on the way back is still the same good rep', () => {
+  for (const ex of CYCLES) {
+    const whole = rep(ex, {rest: 0.3}), middle = 9 + 45 + 6 + 23, paused = [...whole.slice(0, middle), ...Array(45).fill(whole[middle]), ...whole.slice(middle)];
+    assert.deepEqual(flags(run(ex, times(4, () => paused))), clean(4), ex.name);
+  }
+});
+test('a set stopped right after the last rep still counts it', () => {
+  for (const ex of CYCLES) {
+    const {see, counter} = begin(ex), reps = times(3, () => rep(ex)).map((p, i) => counter.push({t: i / FPS, ...see(p)})).filter(Boolean);
+    assert.equal(reps.length + (counter.finish() ? 1 : 0), 3, ex.name); assert.equal(counter.finish(), null);
   }
 });
 test('hips that sag only for a part of the push-up are caught', () => {
