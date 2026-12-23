@@ -6,61 +6,99 @@
 <meta http-equiv="Content-Security-Policy" content="connect-src 'self' blob:">
 <title>深蹲教練</title>
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#1746d1">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="icon" href="icon-180.png">
 <link rel="stylesheet" href="style.css">
 <style>
-#stage{position:relative;background:#111;color:#fff;display:grid;place-items:center;overflow:hidden}
-#view{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}
-#view.mirror{transform:scaleX(-1)}
 video{position:absolute;width:2px;height:2px;opacity:.01;top:0;left:0}
-#intro{position:relative;padding:32px max(16px,4vw);max-width:760px;width:100%}
-#intro p{margin:0 0 18px;max-width:520px}
-#error{color:#ffb4ab;font-weight:600}
-#hud{position:absolute;inset:0;padding:14px 18px;pointer-events:none;text-shadow:0 0 8px #000,0 0 3px #000}
-#stop{position:absolute;top:14px;right:18px;pointer-events:auto;background:#000a;color:#fff}
-#big{font-size:clamp(90px,28vmin,220px);line-height:.95;font-weight:700;font-variant-numeric:tabular-nums}
-#setup{list-style:none;margin:0;padding:0;font-size:clamp(18px,4.5vmin,30px)}
-#setup li::before{content:"○";display:inline-block;width:1.4em;color:#ffb4ab}
-#setup li.ok::before{content:"✓";color:var(--go)}
-#say{position:absolute;left:0;right:0;bottom:max(18px,env(safe-area-inset-bottom));text-align:center;font-size:clamp(28px,8vmin,64px);line-height:1.15;font-weight:700;padding:0 16px}
+/* The band at the bottom is kept free for the spoken line, so it never covers the feet */
+#stage{position:relative;overflow:hidden;--say:min(11.5vw,13vh);--band:calc(var(--say)*1.2 + 22px + env(safe-area-inset-bottom))}
+#view{position:absolute;inset:0;width:100%;height:calc(100% - var(--band));object-fit:contain}
+#view.mirror{transform:scaleX(-1)}
+body[data-state=idle] #view,body[data-state=loading] #view{display:none}
 body:is([data-state=setup],[data-state=countdown],[data-state=active]){overflow:hidden}
-body:is([data-state=setup],[data-state=countdown],[data-state=active]) #stage{position:fixed;inset:0;z-index:5}
-h3{font-size:17px;margin:20px 0 4px}#forget{margin-top:10px}
-.set{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:14px}
-.set label{display:grid;gap:4px;font-size:15px;color:var(--soft)}
-#headline{font-size:28px;line-height:1.25;font-weight:700;margin:0 0 6px}
-#reps{list-style:none;margin:16px 0;padding:0;border-top:1px solid var(--line)}
-#reps li{display:grid;grid-template-columns:2.2em 1fr;gap:10px;padding:12px 0;border-bottom:1px solid var(--line)}
-#reps b{font-size:22px;line-height:1.2;font-variant-numeric:tabular-nums}
-#reps .flags{font-weight:600;color:var(--bad)}#reps .good{color:inherit}#reps .unclear{color:var(--soft)}
-#reps small{display:block;color:var(--soft);font-size:14px}
-#result p.note+p.note{margin-top:4px}
-#result .row{margin-bottom:10px}
-#status{min-height:1.55em;margin:0}
-#sets{list-style:none;margin:0;padding:0;border-top:1px solid var(--line)}
-#sets li{border-bottom:1px solid var(--line)}
-#sets button{display:grid;grid-template-columns:7.2em 1fr;gap:2px 12px;align-items:center;width:100%;border:0;border-radius:0;padding:12px 0;text-align:left}
-#sets button[aria-current=true] time{font-weight:700}
-#sets time{font-variant-numeric:tabular-nums}
-#sets small{grid-column:2;color:var(--soft);font-size:14px}
-.bars{display:flex;align-items:flex-end;gap:3px;height:22px}
-.bars i{flex:0 1 9px;height:100%;background:var(--ink);border-radius:2px}
-.bars .flags{height:45%;background:var(--bad)}.bars .unclear{background:none;border:1px solid var(--soft)}
-#more{margin-top:12px}
+body:is([data-state=setup],[data-state=countdown],[data-state=active]) #stage{position:fixed;inset:0;z-index:5;background:var(--night)}
+
+/* While squatting: read from three metres away */
+#hud{position:absolute;inset:0;pointer-events:none;background:linear-gradient(#0a1024b3,#0a102400 38%)}
+#stop{position:absolute;top:max(16px,env(safe-area-inset-top));right:16px;pointer-events:auto;background:#2c3866e6;color:#fff;min-height:52px;padding-inline:22px;font-size:18px}
+#big{position:absolute;top:max(8px,env(safe-area-inset-top));left:20px;font:800 clamp(150px,46vmin,340px)/.95 var(--num);font-variant-numeric:tabular-nums;letter-spacing:-.04em;text-shadow:0 2px 24px #0a1024cc}
+body[data-state=countdown] #big{inset:0 0 var(--band);display:grid;place-items:center;color:var(--go);font-size:clamp(240px,76vmin,560px)}
+#setup{list-style:none;position:absolute;top:max(16px,env(safe-area-inset-top));left:16px;margin:0;padding:10px 18px 10px 14px;border-radius:18px;background:#0a1024cc;font-size:clamp(18px,4.6vmin,30px);line-height:1.45}
+#setup li{font-weight:700}#setup li.ok{font-weight:400}
+#setup li::before{content:"";display:inline-block;width:.62em;height:.62em;margin:0 .6em 0 .1em;border-radius:50%;border:.14em solid #ff8078}
+#setup li.ok::before{background:var(--go);border-color:var(--go)}
+#say{position:absolute;inset:auto 0 0;height:var(--band);padding:0 6px env(safe-area-inset-bottom);display:grid;place-items:center;background:var(--go);color:#0c1533;font-size:min(9vw,var(--say));line-height:1.2;font-weight:800;white-space:nowrap}
+#say:empty{display:none}
+body[data-state=active] #say{font-size:var(--say);background:var(--stop);color:#fff}
+
+/* One set */
+#result{scroll-margin-top:10px}
+#headline{margin:0;font-size:20px;line-height:1.35;font-weight:700}
+#headline b{display:block;font:800 58px/1 var(--num);margin-bottom:6px;letter-spacing:-.02em}
+#headline .pause{position:absolute;clip-path:inset(50%)}
+#common{color:var(--bad);font-weight:600;font-size:16px}
+#slow{color:var(--bad);font-weight:600;margin:10px 0 0}
+#chart{--h:128px;position:relative;display:flex;gap:3px;height:var(--h);margin:8px 0 0;border-top:2px solid var(--line);touch-action:pan-y;cursor:pointer;-webkit-user-select:none;user-select:none}
+#chart>i{flex:1 1 0;height:100%;border-radius:0 0 8px 8px}
+#chart>i[data-on]{background:var(--fill)}
+#chart>i::before,.bars i{content:"";display:block;width:100%;max-width:26px;height:var(--deep);margin:auto;border-radius:0 0 7px 7px;background:var(--blue)}
+#chart>i.flags::before,.bars i.flags{background:var(--bad)}
+#chart>i.unclear::before,.bars i.unclear{background:none;border:2px solid var(--soft);border-top:0}
+#target{position:absolute;inset:var(--target) 0 auto;border-top:2px dashed var(--ink);pointer-events:none}
+#key{display:flex;justify-content:space-between;margin-top:18px!important}
+#key span::before{content:"";display:inline-block;width:22px;border-top:2px dashed var(--ink);margin-right:7px;vertical-align:4px}
+#rep{display:grid;grid-template-columns:52px 1fr 52px;align-items:center;gap:8px;margin-top:12px;text-align:center}
+#rep button{font-size:24px;padding:0;min-height:52px}
+#rep p{margin:0;font-weight:700;font-size:18px;line-height:1.35}#rep p.flags{color:var(--bad)}#rep p small{display:block;font-weight:500;font-size:14px;color:var(--soft)}
+#body{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px;align-items:center;margin-top:14px}
+#body .figure{--limb:var(--ink)}#body .figure .force{stroke:#e8a900}#body .figure .force-top{fill:#e8a900}
+#body.off .figure .force{stroke:var(--bad)}#body.off .figure .force-top{fill:var(--bad)}
+#numbers{margin:0;display:grid;gap:0}
+#numbers div{display:flex;justify-content:space-between;align-items:baseline;gap:8px;padding:8px 0;border-bottom:1px solid var(--line)}#numbers div:last-child{border:0}
+#numbers dt{white-space:nowrap;color:var(--soft);font-size:15px}#numbers dd{margin:0;font:700 17px/1.4 var(--num);font-variant-numeric:tabular-nums;text-align:right}
+#numbers .flags dd,#numbers .flags dt{color:var(--bad)}
+#actions{display:flex;flex-wrap:wrap;gap:10px;margin-top:18px}
+#claude,#remove{flex-basis:100%!important}#claude{background:var(--plate);color:#fff;min-height:54px;font-size:17px}
+#actions button{flex:1 1 40%;padding-inline:8px}
+#status:not(:empty){margin-top:12px}
+
+/* Past sets */
+#sets{list-style:none;margin:0 -8px;padding:0}
+#sets button{display:grid;grid-template-columns:4.6em 1fr auto;gap:0 14px;align-items:center;width:100%;min-height:62px;padding:8px;background:none;text-align:left;font-weight:400}
+#sets button[aria-current=true]{background:var(--fill)}
+#sets time{line-height:1.3;font-weight:600;font-variant-numeric:tabular-nums}#sets time small{display:block;font-weight:400;color:var(--soft);font-size:14px}
+#sets .score{font:700 20px/1 var(--num);font-variant-numeric:tabular-nums;min-width:2.9em;text-align:right}#sets .score small{font-size:15px;font-weight:500;color:var(--soft)}
+.bars{display:flex;gap:2px;height:36px;border-top:2px solid var(--line)}
+.bars i{flex:0 1 9px;margin:0;border-radius:0 0 3px 3px}.bars i.unclear{border-width:1px}
+:is(.bars,#chart):has(i:nth-child(26)){gap:0} /* long sets: the gaps alone would fill the width */
+#more{width:100%;margin-top:10px}#history .note{margin-top:12px}
+
+details>summary{display:flex;justify-content:space-between;align-items:center;min-height:44px;margin:-10px 0;font-size:20px;font-weight:700;cursor:pointer;list-style:none}
+details>summary::-webkit-details-marker{display:none}
+details>summary::after{content:"";width:10px;height:10px;margin-right:4px;border:solid var(--soft);border-width:0 2.5px 2.5px 0;transform:rotate(45deg) translate(-3px,-3px)}
+details[open]>summary::after{transform:rotate(225deg) translate(-3px,-3px)}details[open]>summary{margin-bottom:8px}
+
+.set label{display:grid;grid-template-columns:5.4em 1fr;align-items:center;gap:12px;padding:8px 0;border-bottom:1px solid var(--line);font-weight:600}
+.set select{appearance:none;-webkit-appearance:none;border:0;width:100%;color:var(--ink);padding-right:38px;text-overflow:ellipsis;background:var(--fill) no-repeat right 14px center/12px url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 8'%3E%3Cpath d='M1 1l5 5 5-5' fill='none' stroke='%237a86a6' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E")}
+h3{font-size:16px;margin:18px 0 4px}#forget{margin-top:12px}
 </style>
 </head>
 <body data-state="idle">
-<section id="stage">
+<section id="stage" class="hero">
   <video id="cam" playsinline muted autoplay></video>
   <canvas id="view"></canvas>
-  <div id="intro">
-    <h1>深蹲教練</h1>
-    <p>側面拍徒手深蹲，自動計次，每下提醒最重要的一件事。影像只在手機上處理，不上傳、不錄影。</p>
-    <p id="error" role="alert" hidden></p>
+  <div id="intro" class="top">
+    <div class="words">
+      <h1>深蹲<br>教練</h1>
+      <p>從側面拍，自動計次，每下提醒最重要的一件事。</p>
+    </div>
+    <svg id="mascot" class="figure" viewBox="-120 -372 290 384" aria-hidden="true"></svg>
+    <p id="error" class="error" role="alert" hidden></p>
     <button class="main" id="start">開始一組</button>
-    <p id="progress" role="status" style="margin:14px 0 0"></p>
+    <p id="progress" class="progress" role="status"></p>
   </div>
   <div id="hud" hidden>
     <ul id="setup"></ul>
@@ -74,11 +112,16 @@ h3{font-size:17px;margin:20px 0 4px}#forget{margin-top:10px}
     <p id="headline"></p>
     <p class="note" id="common"></p>
     <p class="note" id="average"></p>
-    <p id="slow" style="color:var(--bad);font-weight:600" hidden></p>
-    <ol id="reps"></ol>
-    <p class="note" style="margin-bottom:14px">重心 0% 是腳跟，100% 是腳尖。這是估算，誤差大。</p>
-    <div class="row">
-      <button id="claude">複製給 Claude 總結</button><button id="learn">設為我的基準</button><button id="copy">複製數據</button><button id="remove">刪除這組</button>
+    <p id="slow" hidden></p>
+    <div id="reps">
+      <p class="note" id="key">每一下蹲多深<span>深度目標</span></p>
+      <div id="chart" role="slider" tabindex="0" aria-label="看哪一下"></div>
+      <div id="rep"><button id="before" aria-label="上一下">‹</button><p id="verdict"></p><button id="after" aria-label="下一下">›</button></div>
+      <div id="body"><svg id="figure" class="figure" viewBox="-120 -300 290 312" aria-hidden="true"></svg><dl id="numbers"></dl></div>
+      <p class="note">小人是照這一下量到的角度畫的。重心 0% 是腳跟，100% 是腳尖，誤差大。</p>
+    </div>
+    <div id="actions">
+      <button id="claude">複製給 Claude 總結</button><button id="learn">設為我的基準</button><button id="copy">複製數據</button><button id="remove" class="plain danger">刪除這組</button>
     </div>
     <p class="note" id="status" role="status"></p>
   </section>
@@ -86,16 +129,16 @@ h3{font-size:17px;margin:20px 0 4px}#forget{margin-top:10px}
     <h2>紀錄</h2>
     <ol id="sets"></ol>
     <button id="more" hidden>顯示全部</button>
-    <p class="note" style="margin-top:12px">長條一根是一下。長的沒有明顯問題，短的有，空心的看不清楚。紀錄只存在這支手機。很多天沒開網頁，iPhone 可能會清掉。想長期保存，就先加到主畫面，以後都從那裡開。瀏覽器裡的舊紀錄不會跟過去。</p>
+    <p class="note">長條一根是一下，越長蹲得越深。紅色有問題，空心的看不清楚。紀錄只存在這支手機。很多天沒開網頁，iPhone 可能會清掉。想長期保存，就先加到主畫面，以後都從那裡開。瀏覽器裡的舊紀錄不會跟過去。</p>
   </section>
   <section>
-    <h2>怎麼用</h2>
+    <details id="how"><summary>怎麼用</summary>
     <ol class="how">
       <li>手機架在髖部高度，擺正，離你 2.5 到 3 公尺。</li>
       <li>關掉靜音模式，音量調大。按下開始會說「準備」，沒聽到就先檢查音量。</li>
       <li>穿貼身一點的衣服，腳要看得到。走到定點，側面對著鏡頭站直。位置對了會自動倒數。</li>
       <li>做完直接走出畫面，5 秒後自動結束。</li>
-    </ol>
+    </ol></details>
   </section>
   <section>
     <h2>設定</h2>
@@ -108,12 +151,13 @@ h3{font-size:17px;margin:20px 0 4px}#forget{margin-top:10px}
     <p class="note" id="baseline"></p>
     <button id="forget" hidden>取消基準</button>
   </section>
-  <p class="note">判斷門檻是起始值，不是醫學或教練標準，只當輔助。會痛就停，找專業人員看。<br><a href="check.html">用影片檢查角度準不準</a>　<a href="phase0/">手機效能測試</a></p>
+  <p class="note">判斷門檻是起始值，不是醫學或教練標準，只當輔助。會痛就停，找專業人員看。影像只在手機上處理，不上傳、不錄影。<br><a href="check.html">用影片檢查角度準不準</a>　<a href="phase0/">手機效能測試</a></p>
 </main>
 <script type="module">
 import {loadLandmarker} from './model.js';
 import {measure, nearSide, checkSetup, makeStance, createCounter, pickCue, makeSettings, offBalance, ruleById, BASELINE_MIN_REPS, REP_THIGH} from './squat.js';
 import * as records from './records.js';
+import {drawFigure, between, STANDING, PARALLEL} from './figure.js';
 
 const LEFT_SEC = 5, SETS_SHOWN = 10;
 const SLOW = 8; // pictures per second. Real recordings thinned to fewer than this were judged wrong
@@ -122,7 +166,7 @@ const cam = $('cam'), view = $('view'), ctx = view.getContext('2d');
 const now = () => performance.now() / 1000;
 
 let model = null, stream = null, wake = null, tilt = null, set = null;
-let store = records.emptyStore(), shown = null, showAll = false; // model: a promise. shown: the saved set on screen
+let store = records.emptyStore(), shown = null, picked = 0, showAll = false; // model: a promise. shown: the saved set on screen. picked: which of its reps
 
 // ---- Screen ----
 
@@ -139,16 +183,41 @@ const fail = text => { $('error').textContent = text; $('error').hidden = !text;
 const el = (tag, className, ...children) => { const e = document.createElement(tag); e.className = className; e.append(...children); return e; };
 const kind = r => !r.clear ? 'unclear' : records.isGood(r) ? 'good' : 'flags';
 
+// Bars hang down from standing, so a longer bar is a deeper squat.
+const deep = depthDeg => `${Math.min(100, Math.max(8, (45 - depthDeg) / 70 * 100))}%`;
+const bar = r => { const i = el('i', kind(r)); i.style.setProperty('--deep', r.clear ? deep(r.depthDeg) : '50%'); return i; };
+
+function pick(i) {
+  const r = shown.reps[i], has = (...ids) => ids.some(id => r.flags.includes(id));
+  picked = i;
+  shown.reps.forEach((_, k) => $('chart').children[k].toggleAttribute('data-on', k === i));
+  $('chart').setAttribute('aria-valuenow', r.n); $('chart').setAttribute('aria-valuetext', `第 ${r.n} 下，${records.verdictText(r)}`);
+  $('before').disabled = !i; $('after').disabled = i === shown.reps.length - 1;
+  $('verdict').className = kind(r);
+  $('verdict').replaceChildren(el('small', '', `第 ${r.n} 下`), records.verdictText(r), ...r.clear ? [] : [el('small', '', records.repText(r))]);
+  $('body').hidden = !r.clear;
+  if (!r.clear) return;
+  drawFigure($('figure'), r); $('body').className = has('balance') ? 'off' : '';
+  $('numbers').replaceChildren(...[
+    ['深度', records.depthText(r.depthDeg), has('shallow')], ['前傾', `${Math.round(r.trunkLeanDeg)}°`, has('forward', 'hips-first')],
+    ['重心', `${Math.round(r.balancePct)}%`, has('balance')], ['下蹲', `${r.downSec.toFixed(1)} 秒`, has('fast')], ['起身', `${r.upSec.toFixed(1)} 秒`, false],
+  ].map(([name, value, bad]) => el('div', bad ? 'flags' : '', el('dt', '', name), el('dd', '', value))));
+}
+
 function showResult(s) {
   shown = s; $('result').hidden = !s; $('status').textContent = '';
   if (!s) return;
   const sum = records.summarize(s);
-  $('headline').textContent = sum.count ? `${sum.count} 下，${sum.good} 下沒有明顯問題` : '這組沒有數到深蹲';
+  $('headline').replaceChildren(...sum.count ? [el('b', '', `${sum.count} 下`), el('span', 'pause', '，'), `${sum.good} 下沒有明顯問題`] : ['這組沒有數到深蹲']);
   $('common').textContent = sum.problems.map(p => `${p.label} ${p.n} 下`).join('，');
   $('average').textContent = records.averageText(sum);
   $('slow').hidden = !sum.count || s.pictures / s.sec >= SLOW;
   $('slow').textContent = `這組每秒只看了 ${Math.floor(s.pictures / s.sec)} 張，太慢，結果不可靠。${store.model === 'heavy' ? '請到設定把模型改回標準。' : '關掉其他 App，讓手機涼一下再試。'}`;
-  $('reps').replaceChildren(...s.reps.map(r => el('li', '', el('b', '', r.n), el('div', '', el('span', kind(r), records.verdictText(r)), el('small', '', records.repText(r))))));
+  $('reps').hidden = !sum.count;
+  $('chart').replaceChildren(...s.reps.map(bar), Object.assign(el('div', ''), {id: 'target'}));
+  $('chart').style.setProperty('--target', deep(s.settings.depthLimitDeg));
+  $('chart').setAttribute('aria-valuemin', 1); $('chart').setAttribute('aria-valuemax', sum.count);
+  if (sum.count) pick(Math.max(0, s.reps.findIndex(r => r.clear && r.flags.length))); // open on the first problem
   $('claude').hidden = !sum.count;
   $('remove').hidden = !store.sets.some(x => x.id === s.id); // a set without reps is shown but not kept
   $('learn').hidden = !records.baselineFrom(s) || store.baseline?.id === s.id;
@@ -161,8 +230,10 @@ function showSaved() {
   $('history').hidden = !sets.length;
   $('more').hidden = showAll || sets.length <= SETS_SHOWN;
   $('sets').replaceChildren(...sets.slice(0, showAll ? undefined : SETS_SHOWN).map(s => {
-    const sum = records.summarize(s), bars = el('span', 'bars', ...s.reps.map(r => el('i', kind(r))));
-    const row = el('button', '', el('time', '', records.dateText(s.id)), bars, el('small', '', `${sum.count} 下，${sum.good} 下沒有明顯問題。${records.averageText(sum)}`));
+    const sum = records.summarize(s), bars = el('span', 'bars', ...s.reps.map(bar));
+    const [day, time] = records.dateText(s.id).split(' ');
+    const row = el('button', '', el('time', '', day, el('small', '', time)), bars, el('span', 'score', sum.good, el('small', '', ` / ${sum.count}`)));
+    row.setAttribute('aria-label', `${records.dateText(s.id)}，${sum.count} 下，${sum.good} 下沒有明顯問題。${records.averageText(sum)}`);
     row.setAttribute('aria-current', s.id === shown?.id);
     row.onclick = () => { showResult(s); showSaved(); $('result').scrollIntoView({behavior: 'smooth'}); };
     return el('li', '', row);
@@ -220,16 +291,17 @@ function draw(points, m, balanceRef) {
   const w = view.width, h = view.height;
   ctx.drawImage(cam, 0, 0, w, h);
   if (!m) return;
-  const at = p => [p.x * h, p.y * h], j = m.joints; // measure() works in units of picture height
-  ctx.lineCap = ctx.lineJoin = 'round'; ctx.lineWidth = Math.max(4, h / 130); ctx.strokeStyle = '#fff';
+  const at = p => [p.x * h, p.y * h], j = m.joints, thick = Math.max(5, h / 110); // measure() works in units of picture height
+  const line = color => { ctx.lineWidth = thick * 1.9; ctx.strokeStyle = '#0a102499'; ctx.stroke(); ctx.lineWidth = thick; ctx.strokeStyle = color; ctx.stroke(); };
+  ctx.lineCap = ctx.lineJoin = 'round';
   ctx.beginPath(); ctx.moveTo(...at(j.ear));
   for (const n of ['shoulder', 'hip', 'knee', 'ankle', 'heel', 'toe']) ctx.lineTo(...at(j[n]));
-  ctx.stroke();
+  line('#fff');
   // Line of force: from the body's centre of mass straight down to the foot.
-  ctx.strokeStyle = ctx.fillStyle = balanceRef !== null && m.thighDeg < REP_THIGH && offBalance(m.balancePct, balanceRef) ? '#ff6b5e' : '#d7ff3e';
+  const color = ctx.fillStyle = balanceRef !== null && m.thighDeg < REP_THIGH && offBalance(m.balancePct, balanceRef) ? '#ff4a3d' : '#ffd21f';
   const [x, y] = at(m.com);
-  ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x, Math.max(at(j.heel)[1], at(j.toe)[1])); ctx.stroke();
-  ctx.beginPath(); ctx.arc(x, y, h / 70, 0, 7); ctx.fill();
+  ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x, Math.max(at(j.heel)[1], at(j.toe)[1])); line(color);
+  ctx.beginPath(); ctx.arc(x, y, h / 60, 0, 7); ctx.fill();
 }
 
 const nextFrame = cb => cam.requestVideoFrameCallback ? cam.requestVideoFrameCallback(cb) : requestAnimationFrame(cb);
@@ -370,6 +442,15 @@ $('remove').onclick = () => {
   if (!confirm('刪除這組紀錄？刪了救不回來。')) return;
   const next = records.withoutSet(store, shown.id); showResult(next.sets[0] ?? null); saveStore(next);
 };
+const move = by => pick(Math.min(shown.reps.length - 1, Math.max(0, picked + by)));
+$('before').onclick = () => move(-1);
+$('after').onclick = () => move(1);
+$('chart').onkeydown = e => { const by = {ArrowLeft: -1, ArrowDown: -1, ArrowRight: 1, ArrowUp: 1}[e.key]; if (by) { e.preventDefault(); move(by); } };
+$('chart').onpointerdown = $('chart').onpointermove = e => { // a tap, or a finger sliding along the bars
+  if (e.type === 'pointermove' && !e.buttons) return;
+  const box = $('chart').getBoundingClientRect(), n = shown.reps.length;
+  pick(Math.min(n - 1, Math.max(0, Math.floor((e.clientX - box.left) / box.width * n))));
+};
 $('more').onclick = () => { showAll = true; showSaved(); };
 for (const id of ['facing', 'depth', 'model']) $(id).onchange = () => saveStore({...store, [id]: $(id).value});
 $('model').addEventListener('change', closeModel);
@@ -377,7 +458,18 @@ $('model').addEventListener('change', closeModel);
 try { store = records.parseStore(localStorage.getItem(records.STORE)); } catch {} // storage can be switched off
 for (const id of ['facing', 'depth', 'model']) $(id).value = store[id];
 showResult(store.sets[0] ?? null); showSaved();
+$('how').open = !store.sets.length;
 setState('idle');
+
+// The figure on top does one squat when the page opens.
+const DROP_MS = 1400, still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+let opened = null;
+(function squat(t) {
+  opened ??= t ?? null;
+  const k = still ? 1 : Math.min(1, Math.max(0, (t ?? 0) - (opened ?? 0) - 350) / DROP_MS);
+  drawFigure($('mascot'), between(STANDING, PARALLEL, (1 - Math.cos(Math.PI * k)) / 2));
+  if (k < 1) requestAnimationFrame(squat);
+})();
 </script>
 </body>
 </html>
