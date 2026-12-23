@@ -225,7 +225,7 @@ function showResult(s) {
   $('headline').replaceChildren(...sum.count ? [el('b', '', `${sum.count} ${sum.per}`), el('span', 'pause', '，'), records.goodText(sum)] : [`${ex.hold ? '這組沒有計到時間' : `這組沒有數到${ex.kind === 'squat' ? '深蹲' : '動作'}`}`]);
   $('common').replaceChildren(...sum.problems.map(p => el('span', p.id, `${p.label} ${p.n} ${sum.each}`)));
   $('average').textContent = sum.average;
-  $('slow').hidden = !sum.count || s.pictures / s.sec >= SLOW;
+  $('slow').hidden = !sum.count || !(s.pictures / s.sec < SLOW);
   $('slow').textContent = `這組每秒只看了 ${Math.floor(s.pictures / s.sec)} 張，太慢，結果不可靠。${store.model === 'heavy' ? '請到設定把模型改回標準。' : '關掉其他 App，讓手機涼一下再試。'}`;
   $('reps').hidden = !sum.count;
   $('key').replaceChildren(words.chart.text, ...words.chart.limit ? [el('span', '', words.chart.limit)] : []); $('longer').textContent = `越長${words.chart.longer}。紅色有問題，空心的看不清楚。`; $('legend').textContent = words.legend;
@@ -385,7 +385,7 @@ const PHASES = {
     if (seen) { s.seenAt = f.t; s.clearPictures++; s.upToSeen = {sec: f.t - s.began, pictures: s.pictures, clearPictures: s.clearPictures, trace: s.trace.length}; }
     // Was still getting into place: wait for the start position again.
     s.outSince = inView && !seen ? s.outSince ?? f.t : null;
-    if (s.outSince !== null && f.t - s.outSince > 1.5 && !s.reps.length && !(s.counter.seconds?.() >= 3)) { s.goodSince = null; s.badId = null; setState(s.phase = 'setup'); return; }
+    if (s.ex.early && s.outSince !== null && f.t - s.outSince > 1.5 && s.upToSeen.sec < 10 && !s.reps.length && !(s.counter.seconds?.() >= 3)) { s.goodSince = null; s.badId = null; setState(s.phase = 'setup'); return; }
     if (f.t - s.seenAt > LEFT_SEC) return finish(inView ? '離開位置' : '離開畫面');
     const rep = s.counter.push(seen ? {t: f.t, ...f.m} : {t: f.t, seen: false});
     if (s.ex.hold) $('big').textContent = s.counter.seconds();

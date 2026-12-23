@@ -36,12 +36,13 @@ const PHONE_SIDE = '手機放在身體側面，約坐著時胸口的高度，離
 // ---- Exercises judged by cycle.js ----
 // signal: the joint that goes out and back. start: whether it starts straight or bent. swing: the least movement that counts.
 // lift: 1 when lifting the weight makes the signal grow, -1 when it shrinks. needs: joints that must be in view.
-// faces: from the first to the second joint is forward. stays: how far the body may move before it counts as having got up. footPct only where no plate covers the feet. proppedPct: the chest must stay this high above the elbows. hanging: the hands stay above where the shoulders hung. hipDeg: straighter than this is standing.
+// faces: from the first to the second joint is forward. stays: how far the body may move before it counts as having got up. footPct only where no plate covers the feet. proppedPct: the chest must stay this high above the elbows. hanging: the hands stay above where the shoulders hung. offKnees: the knees stay off the floor. hipDeg: straighter than this is standing.
 // needs of an exercise that hangs or leans on fixed hands leave the hands out: they are only looked at in the start position.
 // grip: the joint that holds or stands on the weight, which must be back where it was for a rep to count. Only where the machine or rack fixes that place. pace: time the rep by the height of this joint.
 // words: what the two halves of a rep are called, when 放下 and 出力 do not fit.
 // anyAngle: may be filmed at a slant. from: where it is filmed from, in words. half: filmed from the front, but judged by the clearer half alone.
 // countdown: false where holding the start position is tiring.
+// early: standing next to it can pass for the start position, so leaving it before the first rep means waiting for it again.
 // hold: nothing goes out and back, the person holds still and the time counts.
 // notes: what a number means, when its name does not say it.
 // bar: what a longer bar on the chart means, and the values at no bar and at a full one.
@@ -174,7 +175,7 @@ const CYCLES = [
   },
   {
     id: 'calf-raise', name: '站姿提踵', group: '腿', view: 'side', needs: ['hip', 'knee', 'ankle', 'toe'], faces: ['ankle', 'toe'],
-    signal: 'footDeg', start: 'bent', swing: 14, lift: 1, stays: {hipPct: 70},
+    signal: 'footDeg', start: 'bent', swing: 14, lift: 1, stays: {hipPct: 70}, early: true,
     place: '手機放在身體側面，約膝蓋高，離 1.5 到 2.5 公尺。從髖到腳尖都要拍得到，腳不能被擋住。', ready: {short: '腳跟先放低', say: '腳跟先放低', ok: m => m.footDeg < 135 && m.kneeDeg > 145 && m.joints.knee.y - m.joints.hip.y > 0.7 * Math.hypot(m.joints.ankle.x - m.joints.knee.x, m.joints.ankle.y - m.joints.knee.y)},
     rules: [
       {id: 'short', label: '踮不夠高', short: '再踮高一點', say: '再踮高一點', key: 'straightDeg', under: 138, margin: 8},
@@ -243,7 +244,7 @@ const CYCLES = [
   },
   {
     id: 'pull-up', name: '引體向上', group: '背和髖', view: 'front', half: true, from: '正面或背面', needs: ['shoulder', 'hip'], faces: ['shoulder', 'elbow'],
-    signal: 'toHandsPct', start: 'bent', swing: 35, lift: 1, countdown: false, stays: {hanging: true, hipPct: 200}, grip: 'wrist', words: ['放下', '拉'],
+    signal: 'toHandsPct', start: 'bent', swing: 35, lift: 1, countdown: false, early: true, stays: {hanging: true, hipPct: 200}, grip: 'wrist', words: ['放下', '拉'],
     anyAngle: true,
     place: '手機放在正前方或正後方，約胸口高，離 2.5 到 3 公尺。手和槓都要拍得到。', after: '上槓吊好，聽到「開始」再拉。', ready: {short: '先吊好', say: '握住槓吊好，手伸直', ok: m => m.joints.wrist.v > 0.5 && m.elbowDeg > 135 && m.joints.wrist.y < m.joints.shoulder.y - 0.5 * m.trunk},
     rules: [
@@ -258,7 +259,7 @@ const CYCLES = [
   },
   {
     id: 'bent-row', name: '俯身划船（啞鈴、槓鈴）', group: '背和髖', view: 'side', needs: ARMS, faces: ['hip', 'shoulder'],
-    signal: 'elbowDeg', start: 'straight', swing: 35, lift: -1, stays: {trunkDeg: 45, hipPct: 70}, countdown: false, words: ['放下', '拉'],
+    signal: 'elbowDeg', start: 'straight', swing: 35, lift: -1, stays: {trunkDeg: 45, hipPct: 70}, countdown: false, early: true, words: ['放下', '拉'],
     place: '手機放在身體側面，約髖部高，離 2 到 3 公尺。單手划船時，放在拿啞鈴的那一側。', ready: {short: '彎腰手伸直', say: '彎腰拿好重量，手先伸直', ok: m => m.elbowDeg > 130 && m.leanDeg > 30 && m.joints.wrist.y > m.joints.shoulder.y},
     rules: [
       {id: 'sway', label: '身體晃動', short: '身體別晃', say: '身體別晃，用背拉', key: 'swayDeg', over: 35, margin: 12},
@@ -314,7 +315,7 @@ const CYCLES = [
   },
   {
     id: 'dip', name: '雙槓撐體', group: '胸和肩', view: 'side', needs: ['shoulder', 'hip'], faces: ['hip', 'knee'],
-    signal: 'toHandsPct', start: 'bent', swing: 22, lift: -1, stays: {trunkDeg: 60, handPct: 60}, grip: 'wrist', countdown: false, words: ['下去', '撐起'], from: '側面或斜前方',
+    signal: 'toHandsPct', start: 'bent', swing: 22, lift: -1, stays: {trunkDeg: 60, handPct: 60}, grip: 'wrist', countdown: false, early: true, words: ['下去', '撐起'], from: '側面或斜前方',
     anyAngle: true,
     place: '手機放在身體側面，約胸口高，離 2 到 3 公尺。可以稍微偏前面。手和肩膀都要拍得到。', after: '先撐上去停好，聽到「開始」再做。', ready: {short: '手先撐直', say: '撐好，手先伸直', ok: m => m.joints.wrist.v > 0.5 && m.elbowDeg > 125 && m.joints.wrist.y > m.joints.shoulder.y + 0.5 * m.trunk},
     rules: [
@@ -431,9 +432,9 @@ const CYCLES = [
   },
   {
     id: 'plank', name: '棒式', group: '核心', view: 'side', needs: ['shoulder', 'hip', 'knee', 'ankle'], faces: ['ankle', 'shoulder'], hold: true,
-    signal: 'hipDeg', stays: {trunkDeg: 35, hipPct: 70, kneeDeg: 148, proppedPct: 25}, countdown: false,
-    place: FLOOR + '從頭到腳都要拍得到。', ready: {short: '撐好身體', say: '撐好，身體拉平', ok: m => m.leanDeg > 50 && m.kneeDeg > 152 && Math.abs(m.lineDeg) < 30 && m.proppedPct > 30},
-    after: '計時，不計次。每 10 秒看一次姿勢。膝蓋著地就停止計時。',
+    signal: 'hipDeg', stays: {trunkDeg: 35, hipPct: 70, kneeDeg: 148, proppedPct: 25, offKnees: true}, early: true, countdown: false,
+    place: FLOOR + '從頭到腳都要拍得到。', ready: {short: '撐好身體', say: '撐好，身體拉平', ok: m => m.leanDeg > 50 && m.kneeDeg > 152 && Math.abs(m.lineDeg) < 30 && m.proppedPct > 30 && !m.knelt},
+    after: '計時，不計次。每 10 秒看一次姿勢。膝蓋著地會停止計時，沒停就按「結束」。',
     rules: [
       {id: 'sag', label: '腰往下掉', short: '肚子收緊', say: '肚子收緊，腰別往下掉', key: 'sagDeg', over: 10, margin: 7},
       {id: 'pike', label: '屁股翹太高', short: '屁股放低', say: '屁股放低，身體拉平', key: 'pikeDeg', over: 28, margin: 10},
@@ -459,7 +460,7 @@ const checksOf = spec => [
 
 // ---- What the page uses ----
 // Every exercise has: id, name, group, view, place, per (what a set is counted in), rules, rule(id), demo, joint (the one that does the work), side(points), look(points, aspect, side),
-// check(points, aspect, env), ready(m), number(m), drift, countdown, inPlace(m, stance), settings(depth, baseline), baseline(reps), stance(frames), counter(stance, settings).
+// check(points, aspect, env), ready(m), number(m), drift, countdown, early, inPlace(m, stance), settings(depth, baseline), baseline(reps), stance(frames), counter(stance, settings).
 const JOINT = {kneeDeg: 'knee', hipDeg: 'hip', elbowDeg: 'elbow', dropPct: 'knee', footDeg: 'ankle', armDeg: 'shoulder', spreadPct: 'knee', toHandsPct: 'shoulder', closePct: 'wrist', riseDeg: 'shoulder'};
 const withRules = ex => ({pads: [], per: ex.hold ? '秒' : '下', ...ex, rule: id => [...ex.rules, squat.UNCLEAR].find(r => r.id === id)});
 

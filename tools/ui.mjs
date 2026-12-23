@@ -161,7 +161,7 @@ const checks = {
     }));
   },
   async 'a plank counts seconds and ends when the knees go down'() {
-    const kneel = p => ({...p, knee: [-150, 2], ankle: [-230, 10]});
+    const kneel = p => ({...p, hip: [-99, 40], knee: [-179, 8], ankle: [-262, 16]});
     const page = await openLive(1, record('plank', ex => [...person.times(22 * person.FPS, () => person.still(ex)[0]), ...person.times(200, () => kneel(person.still(ex)[0]))]));
     await page.selectOption('#exercise', 'plank'); await page.tap('#start'); await counted(page, 7); await counted(page, 19); await shot(page, 'live-plank'); await state(page, 'idle');
     const headline = await page.textContent('#headline'); assert.match(headline, /^2[2-4] 秒，2[2-4] 秒沒有明顯問題$/);
@@ -176,6 +176,19 @@ const checks = {
     const page = await openLive(1, record('dip', () => [...Array(30).fill(standing), ...Array(120).fill(raised), ...person.times(3, () => person.rep(ex)).map(moved), ...Array(30).fill(raised)]));
     await page.evaluate(() => window.keep = true); await page.selectOption('#exercise', 'dip'); await page.tap('#start'); await counted(page, 3); await page.tap('#stop'); await state(page, 'idle');
     assert.equal(await page.textContent('#headline'), '3 下，3 下沒有明顯問題'); assert.equal((await page.evaluate(() => window.spoken)).filter(t => t === '開始').length, 2);
+  },
+  async 'moving away before the first rep on a machine does not cost the set'() {
+    const ex = exerciseById('lat-pulldown'), p = person.still(ex)[0], away = Object.fromEntries(Object.entries(p).map(([n, [x, y]]) => [n, [x - 90, y]]));
+    const page = await openLive(1, record('lat-pulldown', ex => [...Array(30).fill(p), ...Array(75).fill(away), ...person.times(4, () => person.rep(ex)), ...person.still(ex), ...Array(200).fill(away)]));
+    await page.selectOption('#exercise', 'lat-pulldown'); await page.tap('#start'); await counted(page, 4); await state(page, 'idle'); assert.equal(await page.textContent('#headline'), '4 下，4 下沒有明顯問題');
+    const none = await openLive(1, record('lat-pulldown', () => [...Array(30).fill(p), ...Array(300).fill(away)]));
+    await none.selectOption('#exercise', 'lat-pulldown'); await none.tap('#start'); await state(none, 'active'); await state(none, 'idle'); assert.equal(await none.textContent('#headline'), '這組沒有數到動作'); assert.ok(await none.isVisible('#copy'));
+  },
+  async 'a pull-up with the far hip covered is still drawn'() {
+    const covered = record('pull-up', ex => [...person.times(3, () => person.rep(ex)), ...person.still(ex)]), at = covered.points.indexOf(24);
+    for (const f of covered.frames) f[at * 3 + 2] = 4000;
+    const page = await openLive(1, covered); await page.selectOption('#exercise', 'pull-up'); await page.tap('#start'); await counted(page, 3); await page.tap('#stop'); await state(page, 'idle');
+    await page.reload(); assert.match(await page.textContent('#sets'), /引體向上/); assert.ok(await page.locator('#mascot path').count());
   },
   async 'a long plank keeps its number clear of the stop button'() {
     await Promise.all([320, 390].map(async width => {

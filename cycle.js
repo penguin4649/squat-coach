@@ -44,6 +44,7 @@ export function look(points, aspect, side, {needs, view, half}) {
     return {
       ...common, seen: visible(j, needs, aspect), elbowDeg: angle(j.shoulder, j.elbow, j.wrist), armDeg: angle(j.hip, j.shoulder, j.elbow),
       shoulderY: j.shoulder.y, proppedPct: (j.elbow.y - j.shoulder.y) / trunk * 100, // how high the upper arms hold the chest
+      knelt: common.kneeDeg < 168 && j.ankle.y - j.knee.y < 0.03 * trunk, // face down: on tiptoe the knees are higher than the ankles
       ...half && {far: o},
       lineDeg: (180 - angle(j.shoulder, j.hip, j.ankle)) * (above ? 1 : -1),
       leanDeg: Math.abs(90 - Math.abs(common.trunkDeg)), // 0 upright, 90 level
@@ -75,7 +76,7 @@ export function makeStance(frames) {
 // Got up, or let go and moved away. Machines keep the body in one place, so a set can end while the person is still in the picture.
 export function inPlace(f, stance, {stays = {}}) {
   if (stays.trunkDeg && Math.abs(turn(f.trunkDeg - stance.trunkDeg)) > stays.trunkDeg) return false;
-  if (f.hipDeg > stays.hipDeg || f.kneeDeg < stays.kneeDeg) return false;
+  if (f.hipDeg > stays.hipDeg || f.kneeDeg < stays.kneeDeg || (stays.offKnees && f.knelt)) return false;
   if (f.joints.elbow.v >= MIN_VISIBILITY && f.proppedPct < stays.proppedPct) return false;
   // At the top the model guesses the covered hands, but never as low as the shoulders were while hanging.
   if (stays.hanging && f.joints.wrist.v >= MIN_VISIBILITY && f.joints.wrist.y > stance.shoulderY) return false;

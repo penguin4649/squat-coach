@@ -152,8 +152,13 @@ test('a plank is counted in seconds, and each ten of them are judged', () => {
   assert.ok(limits.sag <= 17 && limits.pike >= 14); assert.equal(PLANK.baseline(go(hold(40))), null);
 });
 test('a plank ends when the knees go down or the person gets up', () => {
-  const {see, stance} = begin(PLANK), p = example(PLANK, 0), kneeling = {...p, knee: [-150, 2], ankle: [-230, 10]};
-  assert.ok(PLANK.inPlace(see(p), stance)); assert.equal(PLANK.inPlace(see(kneeling), stance), false); assert.equal(PLANK.inPlace(see(turnUpper(p, 50)), stance), false);
+  const {see, stance} = begin(PLANK, {noise: 0}), p = example(PLANK, 0);
+  assert.ok(PLANK.inPlace(see(p), stance));
+  for (const hip of [28, 34, 40, 46, 52]) for (const [kneeUp, ankleUp] of [[8, 8], [8, 16], [10, 22]]) { // thighs and shanks of the right length
+    const knee = [-99 - Math.sqrt(86 ** 2 - (hip - kneeUp) ** 2), kneeUp], kneeling = {...p, hip: [-99, hip], knee, ankle: [knee[0] - Math.sqrt(84 ** 2 - (ankleUp - kneeUp) ** 2), ankleUp]};
+    assert.equal(PLANK.inPlace(see(kneeling), stance), false, `${hip} ${ankleUp}`); assert.equal(PLANK.ready(see(kneeling)), false);
+  }
+  assert.equal(PLANK.inPlace(see(turnUpper(p, 50)), stance), false);
   assert.deepEqual(PLANK.check(points(PLANK, p), ASPECT, calm).filter(c => !c.ok).map(c => c.id), []);
 });
 // Someone who has not taken the start position yet must not be told to start.
