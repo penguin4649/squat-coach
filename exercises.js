@@ -32,7 +32,7 @@ export const example = (ex, k) => (ex.view === 'front' ? frontPose : sidePose)(m
 const tooFast = say => ({id: 'fast', label: '放太快', short: '慢慢放', say, key: 'downSec', under: 0.8, fixed: true});
 const sway = (over, label, short, say) => ({id: 'sway', label, short, say, key: 'swayDeg', over, margin: 10});
 
-const PHONE_SIDE = '手機放在身體側面，跟器材差不多高，離 2 到 3 公尺。';
+const PHONE_SIDE = '手機放在身體側面，跟器材差不多高，離 2 到 3 公尺。', NOT_BEHIND = '可以稍微偏前面，不要偏後面，不然身體會擋住手。';
 // ---- Exercises judged by cycle.js ----
 // signal: the joint that goes out and back. start: whether it starts straight or bent. swing: the least movement that counts.
 // lift: 1 when lifting the weight makes the signal grow, -1 when it shrinks. needs: joints that must be in view.
@@ -61,7 +61,7 @@ const CYCLES = [
     place: PHONE_SIDE, ready: {short: '腿先伸直', say: '背靠好，腿先伸直', ok: m => m.kneeDeg > 140},
     rules: [
       {id: 'shallow', label: '蹲不夠深', short: '再低一點', say: '再下去一點', key: 'bentDeg', over: 100, margin: 12},
-      {id: 'short', label: '沒站直', short: '腿再伸直', say: '起來時腿再伸直一點', key: 'straightDeg', under: 145, margin: 15},
+      {id: 'short', label: '沒站直', short: '腿再伸直', say: '起來時腿再伸直一點', key: 'straightDeg', under: 135, margin: 15},
       tooFast('慢慢下去'),
     ],
     numbers: {bentDeg: '膝蓋最彎', straightDeg: '膝蓋最直'}, bar: {key: 'bentDeg', text: '每一下蹲多深', longer: '蹲得越深', from: 165, to: 45},
@@ -70,8 +70,8 @@ const CYCLES = [
   },
   {
     id: 'leg-press', name: '腿推', group: '腿', view: 'side', needs: ['hip', 'knee', 'ankle', 'shoulder'], faces: ['hip', 'knee'],
-    signal: 'kneeDeg', start: 'either', swing: 25, lift: 1, unit: '°', stays: SITTING,
-    place: PHONE_SIDE + '腳踏板和頭都要拍得到。', ready: {short: '坐好踩穩', say: '坐好，腳踩在踏板上', ok: m => m.hipDeg < 140},
+    signal: 'kneeDeg', start: 'either', swing: 25, lift: 1, unit: '°', stays: {...SITTING, hipPct: 150}, // on some machines the seat slides, not the plate
+    place: PHONE_SIDE + '腳踏板和頭都要拍得到。可以稍微偏腳那邊，不要偏椅背那邊。', ready: {short: '坐好踩穩', say: '坐好，腳踩在踏板上', ok: m => m.hipDeg < 140},
     rules: [
       {id: 'shallow', label: '放不夠低', short: '再放低一點', say: '再放低一點', key: 'bentDeg', over: 105, margin: 12},
       {id: 'short', label: '沒推到底', short: '再推遠一點', say: '再推遠一點，膝蓋別鎖死', key: 'straightDeg', under: 120, margin: 12},
@@ -140,7 +140,7 @@ const CYCLES = [
   {
     id: 'seated-row', name: '坐姿划船', group: '背和髖', view: 'side', needs: ARMS, faces: ['hip', 'knee'],
     signal: 'elbowDeg', start: 'straight', swing: 35, lift: -1, unit: '°', stays: SITTING,
-    place: PHONE_SIDE, ready: {short: '手先伸直', say: '握好把手，手先伸直', ok: m => m.elbowDeg > 135 && m.hipDeg < 145},
+    place: PHONE_SIDE + NOT_BEHIND, ready: {short: '手先伸直', say: '握好把手，手先伸直', ok: m => m.elbowDeg > 135 && m.hipDeg < 145},
     rules: [
       {id: 'sway', label: '身體晃動', short: '身體別晃', say: '身體別晃，用背拉', key: 'swayDeg', over: 25, margin: 12},
       {id: 'shallow', label: '沒拉到底', short: '再往後拉', say: '手肘再往後拉', key: 'bentDeg', over: 105, margin: 12},
@@ -154,7 +154,7 @@ const CYCLES = [
   {
     id: 'lat-pulldown', name: '滑輪下拉', group: '背和髖', view: 'side', needs: ARMS, faces: ['hip', 'knee'],
     signal: 'elbowDeg', start: 'straight', swing: 35, lift: -1, unit: '°', stays: SITTING,
-    place: PHONE_SIDE + '手舉高時也要拍得到。', ready: {short: '手先伸直', say: '坐好握住把手，手先伸直', ok: m => m.elbowDeg > 130 && m.joints.wrist.y < m.joints.shoulder.y},
+    place: PHONE_SIDE + '手舉高時也要拍得到。' + NOT_BEHIND, ready: {short: '手先伸直', say: '坐好握住把手，手先伸直', ok: m => m.elbowDeg > 130 && m.joints.wrist.y < m.joints.shoulder.y},
     rules: [
       {id: 'sway', label: '身體晃動', short: '身體別晃', say: '身體別往後倒', key: 'swayDeg', over: 25, margin: 12},
       {id: 'shallow', label: '沒拉到底', short: '再拉低一點', say: '再往下拉一點', key: 'bentDeg', over: 105, margin: 12},
@@ -168,7 +168,7 @@ const CYCLES = [
   {
     id: 'chest-press', name: '坐姿胸推', group: '胸和肩', view: 'side', needs: ARMS, faces: ['hip', 'knee'],
     signal: 'elbowDeg', start: 'bent', swing: 30, lift: 1, unit: '°', stays: SITTING,
-    place: PHONE_SIDE, ready: {short: '手先收回', say: '握好把手，先收在胸前', ok: m => m.elbowDeg < 135 && m.hipDeg < 145},
+    place: PHONE_SIDE + NOT_BEHIND, ready: {short: '手先收回', say: '握好把手，先收在胸前', ok: m => m.elbowDeg < 135 && m.hipDeg < 145},
     rules: [
       {id: 'short', label: '沒推到底', short: '再推遠一點', say: '再推遠一點', key: 'straightDeg', under: 140, margin: 12},
       {id: 'shallow', label: '沒收回來', short: '收回多一點', say: '收回來再深一點', key: 'bentDeg', over: 115, margin: 12},

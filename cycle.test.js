@@ -80,6 +80,20 @@ for (const ex of CYCLES) {
   });
 }
 
+test('a joint that jumps somewhere impossible for a moment does not split a rep', () => {
+  for (const ex of CYCLES.filter(e => e.view === 'side')) {
+    const {see, counter} = begin(ex), poses = [...times(4, () => rep(ex)), ...still(ex)];
+    const guess = {kneeDeg: 5, hipDeg: 5, elbowDeg: 5}; // three pictures in a row, halfway out and halfway back
+    const reps = poses.map((p, i) => counter.push({t: i / FPS, ...see(p), ...[40, 41, 42, 85, 86, 87].includes(i % 111) ? guess : {}})).filter(Boolean);
+    assert.equal(reps.length, 4, ex.name);
+  }
+});
+test('noise from a covered joint is not counted as quick reps', () => {
+  for (const ex of CYCLES) {
+    const {see, counter} = begin(ex), flutter = i => see(example(ex, 0.5 - 0.5 * Math.cos(2 * Math.PI * i / 13)));
+    assert.equal(Array.from({length: 150}, (_, i) => counter.push({t: i / FPS, ...flutter(i)})).filter(Boolean).length, 0, ex.name);
+  }
+});
 for (const ex of EXERCISES.filter(e => e.kind === 'squat')) test(`${ex.name}: counts 12 good reps and flags none`, () => {
   assert.deepEqual(flags(run(ex, times(12, () => rep(ex)))), clean(12));
   const {balance} = ex; assert.equal(ex.rules.some(r => r.id === 'balance'), balance);

@@ -113,7 +113,6 @@ function judge(spec, stance, settings, sign, {all, low, top}, n) {
   const reach = f.findIndex(x => done(x) >= 0.8), left = Math.max(0, f.slice(0, reach).findLastIndex(x => done(x) <= 0.2));
   const leave = f.findLastIndex(x => done(x) >= 0.8), home = f.findIndex((x, i) => i > leave && done(x) <= 0.2);
   const outSec = (f[reach].t - f[left].t) / 0.41, end = f.at(home < 0 ? -1 : home), backSec = (end.t - f[leave].t) / (0.41 * Math.min(1, Math.max(0.2, (done(f[leave]) - done(end)) / 0.6)));
-  if (outSec < TOO_QUICK || backSec < TOO_QUICK) return {n, clear: false, flags: ['unclear']}; // nobody is this fast: something covered the joint and the model guessed
   const liftsOut = sign === spec.lift;
   const ctx = {f, low, top, spec, stance};
   const rep = {n, clear: true, downSec: liftsOut ? backSec : outSec, upSec: liftsOut ? outSec : backSec, pose: [poseOf(low, low, spec), poseOf(top, low, spec)]};
@@ -127,16 +126,22 @@ export const signalOf = (spec, stance) => spec.signal === 'dropPct' ? x => (1 - 
 // Leg presses start with the legs straight on one machine and bent on the next, so that is read from the start position.
 const directionOf = (spec, stance) => spec.start === 'straight' ? -1 : spec.start === 'bent' ? 1 : stance[spec.signal] > 115 ? -1 : 1;
 
-const TOO_QUICK = 0.25; // seconds
+// When something covers a joint the model guesses, and the guess can jump. Nothing real turns this fast, not even an arm pointing at the camera, so such a picture counts as not seen.
+const JUMP = {deg: 20, degPerSec: 700, giveUpSec: 0.4}; // after that long the new reading is taken as true
+const QUICKEST_REP = 0.6; // seconds. Anything shorter is guessing too, not a rep
 const BACK = 0.8, HALF_BACK = 0.4; // share of the way back that ends a rep, and that ends it if the next one starts from there
 // push({t, seen, ...look()}) for every picture; returns the finished rep, or null.
 export function createCounter(spec, stance, settings = makeSettings(spec)) {
   const sign = directionOf(spec, stance), raw = signalOf(spec, stance);
-  let frames, recent, low, top, dip, lastSeen = null, count = 0;
+  let frames, recent, low, top, dip, lastSeen = null, last = null, count = 0;
   const restart = kept => { frames = kept; low = kept.at(-1) ?? null; top = dip = null; };
   restart([]); recent = [];
   return {
     push(f) {
+      if (f.seen) {
+        const jumped = last && f.t - last.t < JUMP.giveUpSec && Math.abs(raw(f) - raw(last)) > JUMP.deg + JUMP.degPerSec * (f.t - last.t);
+        if (jumped) f = {...f, seen: false}; else last = f;
+      }
       if (f.seen) lastSeen = f.t;
       else if (lastSeen === null || f.t - lastSeen > 2) { restart([]); recent = []; return null; }
       frames.push(f);
@@ -154,7 +159,7 @@ export function createCounter(spec, stance, settings = makeSettings(spec)) {
       const all = turned ? frames.filter(x => x.t <= dip.t) : frames, rep = {all, low, top}, next = turned ? dip : here;
       const real = held(all.filter(x => x.seen), x => at(x) - at(low), 0.2) >= spec.swing * 0.9; // not a twitch
       frames = frames.filter(x => x.t >= next.t - 0.2); low = next; top = dip = null;
-      return real ? judge(spec, stance, settings, sign, rep, ++count) : null;
+      return real && next.t - rep.low.t >= QUICKEST_REP ? judge(spec, stance, settings, sign, rep, ++count) : null;
     },
   };
 }
